@@ -128,10 +128,10 @@ html[data-theme=dark] .opc label:has(input:checked){color:#06151C}
     <form id="form" novalidate>
       <div class="fila">
         <label>Servicio
-          <select id="servicio" required><option value="">Elegí una opción</option><option>Reparación de aire acondicionado</option><option>Instalación de aire SIN materiales</option><option>Instalación de aire CON materiales</option><option>Limpieza / service de aire</option><option>Reparación de heladera o freezer</option><option>Reparación de lavarropas</option><option>Reparación de microondas</option><option>Cámara de frío</option><option>Otro equipo</option></select></label>
-        <label>Marca y modelo del equipo<input id="equipo" placeholder="Ej: Samsung inverter 3000 frigorías"></label>
+          <select id="servicio" required><option value="">Elegí una opción</option><option>Reparación de aire acondicionado</option><option>Instalación de aire SIN materiales</option><option>Instalación de aire CON materiales</option><option>Desinstalación de aire</option><option>Desinstalación y reinstalación de aire</option><option>Carga de refrigerante de aire</option><option>Limpieza / service de aire</option><option>Reparación de heladera o freezer</option><option>Reparación de lavarropas</option><option>Reparación de microondas</option><option>Cámara de frío</option><option>Otro equipo</option></select></label>
+        <label>Marca y modelo del equipo (opcional)<input id="equipo" placeholder="Ej: Samsung inverter 3000 frigorías"></label>
       </div>
-      <label><span id="preguntaEquipo">¿Qué le pasa al equipo?</span><textarea id="problema" placeholder="Ej: la heladera no enfría y hace ruido"></textarea></label>
+      <div id="datosTecnicos" hidden style="padding:16px;border:1px solid currentColor;border-radius:12px;margin:12px 0"><strong>Detalles del equipo</strong><p style="font-size:.9em;margin:6px 0 12px">Opcionales. Completá solo lo que conozcas.</p><div id="camposTecnicos" class="fila"></div></div><label><span id="preguntaEquipo">¿Qué le pasa al equipo?</span><textarea id="problema" maxlength="350" placeholder="Ej: la heladera no enfría y hace ruido"></textarea></label>
       <div class="fila">
         <label>Día preferido<input type="date" id="fecha" required></label>
         <label>Barrio y dirección<input id="direccion" placeholder="Calle, número, barrio" autocomplete="street-address" required></label>
@@ -190,7 +190,17 @@ const diaAR=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"America/Argentina/Bue
 function limiteDia(n){const d=new Date(diaAR()+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)}
 fecha.min=limiteDia(C.diasAnticipacion);fecha.max=limiteDia(C.diasVisibles);
 let consulta=0, disponible=false;
-function actualizarPregunta(){const v=$("servicio").value.toLowerCase();let q="¿Qué problema presenta el equipo?",e="Ej: no enfría y hace ruido";if(v.includes("instalación")){q="¿Dónde querés instalar el equipo?";e="Ej: dormitorio, planta alta, distancia aproximada"}else if(v.includes("limpieza")){q="¿Qué mantenimiento necesitás?";e="Ej: limpieza de filtros y unidad exterior"}else if(v.includes("otro")||v.includes("cámara")){q="Contanos qué servicio necesitás";e="Ej: tipo de equipo y detalles del trabajo"}$("preguntaEquipo").textContent=q;$("problema").placeholder=e;}
+const camposAire=[['Tipo de equipo',['Split','Ventana','Portátil','Piso-techo','Otro','No sé']],['Capacidad (frigorías o BTU)',null],['Tecnología',['Inverter','Convencional','No sé']],['Ubicación de unidad exterior',['Planta baja','Balcón','Terraza','En altura','No sé']]];
+function actualizarPregunta(){const v=$("servicio").value.toLowerCase(),aire=v.includes("aire"),tras=v.includes("reinstalación"),des=v.includes("desinstalación"),inst=v.includes("instalación")&&!des;let q="¿Qué problema presenta el equipo?",e="Ej: no enfría y hace ruido",campos=[];
+if(aire)campos=[...camposAire];
+if(inst||tras){campos.push(['Estado del equipo',['Nuevo','Usado','No sé']],['Materiales disponibles',['Sí','No','Parcialmente','No sé']]);q="Detalles de la instalación";e="Ej: dormitorio, planta alta";}
+if(des){q=tras?"Detalles del traslado":"Detalles de la desinstalación";e="Ej: retiro por mudanza";if(tras)campos.push(['Dirección de reinstalación',null]);}
+if(v.includes("limpieza")){q="¿Qué mantenimiento necesitás?";e="Ej: limpieza de filtros";campos.push(['Último mantenimiento',null]);}
+if(v.includes("carga")){q="¿Qué síntomas presenta el aire?";e="Ej: dejó de enfriar";}
+if(v&&!aire){campos.push(['Tipo o modelo de equipo',null],['Antigüedad aproximada',null]);if(v.includes("otro")||v.includes("cámara"))q="Contanos qué servicio necesitás";}
+const cont=$("camposTecnicos");cont.replaceChildren();for(const [nombre,opciones] of campos){const l=document.createElement("label");l.textContent=nombre;const c=document.createElement(opciones?"select":"input");c.dataset.campo=nombre;if(opciones){c.add(new Option("Sin especificar",""));for(const o of opciones)c.add(new Option(o,o));}else{c.maxLength=100;c.placeholder="Opcional";}l.append(c);cont.append(l);}$("datosTecnicos").hidden=!campos.length;$("preguntaEquipo").textContent=q+" (opcional)";$("problema").placeholder=e;}
+function detallesReserva(){return [...$("camposTecnicos").querySelectorAll("[data-campo]")].filter(c=>c.value.trim()).map(c=>c.dataset.campo+": "+c.value.trim()).join(" · ");}
+
 $("servicio").addEventListener("change",actualizarPregunta);actualizarPregunta();
 document.querySelectorAll("[data-plan]").forEach(a=>a.addEventListener("click",()=>{$("servicio").value=a.dataset.plan;actualizarPregunta()}));
 
@@ -223,13 +233,14 @@ $("form").addEventListener("submit",async ev=>{
   err.textContent="";
   const pago=document.querySelector('input[name="pago"]:checked').value,hora=hr.value;
   const fechaTxt=d.toLocaleDateString("es-AR",{weekday:"long",day:"numeric",month:"long"});
-  const msg=["Hola, quiero reservar un turno.","Servicio: "+v("servicio"),v("equipo")&&"Equipo: "+v("equipo"),v("problema")&&"Problema: "+v("problema"),
+  const detalles=detallesReserva();
+  const msg=["Hola, quiero reservar un turno.","Servicio: "+v("servicio"),v("equipo")&&"Equipo: "+v("equipo"),v("problema")&&"Detalles: "+v("problema"),detalles,
     "Día: "+fechaTxt,"Horario: "+hora,"Dirección: "+v("direccion"),"Forma de pago: "+pago,"Nombre: "+v("nombre"),"Teléfono: "+v("tel")].filter(Boolean).join("\n");
   const wa="https://wa.me/"+C.whatsapp+"?text="+encodeURIComponent(msg);
   if(!C.apiUrl){window.open(wa,"_blank");return}
   const b=$("enviar");b.disabled=true;b.textContent="Enviando…";
   try{
-    const r=await fetch(C.apiUrl,{method:"POST",body:JSON.stringify({accion:"crear",fecha:v("fecha"),horario:hora,servicio:v("servicio"),equipo:v("equipo"),problema:v("problema"),direccion:v("direccion"),nombre:v("nombre"),telefono:v("tel"),pago})});
+    const r=await fetch(C.apiUrl,{method:"POST",body:JSON.stringify({accion:"crear",fecha:v("fecha"),horario:hora,servicio:v("servicio"),equipo:v("equipo"),problema:[v("problema"),detalles].filter(Boolean).join(" · "),direccion:v("direccion"),nombre:v("nombre"),telefono:v("tel"),pago})});
     const j=await r.json();
     if(!j.ok){await ocupados();err.textContent=j.error==="ocupado"?"Ese horario se acaba de ocupar. Elegí otro.":j.error==="limite"?"Ya tenés varias solicitudes pendientes. Contactanos por WhatsApp.":"No pudimos registrar el turno. Probá de nuevo o escribinos por WhatsApp.";return}
     $("form").hidden=true;const ok=$("ok");ok.hidden=false;

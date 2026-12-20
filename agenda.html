@@ -124,7 +124,7 @@ function lista(){
     const f=new Date(t.fecha+"T12:00:00").toLocaleDateString("es-AR",{weekday:"short",day:"numeric",month:"short"}),bloq=t.servicio==="Horario bloqueado",
       wa=numWa(t.telefono),msg=encodeURIComponent("Hola "+t.nombre+", te confirmo el turno de "+t.servicio+" para el "+f+", de "+t.horario+". Saludos, "+CONFIG.nombre+".");
     return '<div class="t '+esc(t.estado)+'"><span class="est">'+esc(t.estado.toUpperCase())+'</span><h3>'+esc(f)+' · '+esc(t.horario)+'</h3><p class="m"><b>'+esc(bloq?"Horario bloqueado":t.nombre)+'</b> — '+esc(t.servicio)+'</p>'
-    +(bloq?'':'<p class="m">'+(t.equipo?esc(t.equipo)+'. ':'')+esc(t.problema)+'</p><p class="m">📍 '+esc(t.direccion)+' · 💳 '+esc(t.pago||"")+'</p>')
+    +(bloq?'':'<p class="m">'+(t.equipo?esc(t.equipo)+'. ':'')+esc(t.problema).split(' · ').join('<br>')+'</p><p class="m">📍 '+esc(t.direccion)+' · 💳 '+esc(t.pago||"")+'</p>')
     +'<div class="acc">'+(bloq?'':'<a class="btn btn-sec btn-chico" href="tel:'+esc(t.telefono)+'">Llamar</a><a class="btn btn-sec btn-chico" target="_blank" rel="noopener" href="https://wa.me/'+wa+'?text='+msg+'">WhatsApp</a><a class="btn btn-sec btn-chico" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(t.direccion)+'">Mapa</a>')
     +(t.estado==="Pendiente"?'<button class="btn btn-main btn-chico" data-i="'+esc(t.id)+'" data-e="Confirmado">Confirmar</button>':'')
     +(t.estado==="Confirmado"&&!bloq?'<button class="btn btn-main btn-chico" data-i="'+esc(t.id)+'" data-e="Terminado">Terminado</button>':'')
