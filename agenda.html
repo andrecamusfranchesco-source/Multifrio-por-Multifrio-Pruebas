@@ -25,6 +25,7 @@ html[data-theme=dark] .f[aria-pressed=true]{color:#06151C}
 .est{font-size:.8rem;font-weight:700;color:var(--mu)}
 .box{background:var(--card);border:1px solid var(--ln);border-radius:var(--r);padding:20px;max-width:460px;display:grid;gap:12px}
 .err{color:#D0443B;font-size:.9rem;min-height:1.2em}
+.clave-fila{display:flex;align-items:stretch;gap:8px}.clave-fila input{flex:1;min-width:0;width:100%}.clave-toggle{background:var(--card);color:var(--tx);border:1px solid var(--ln2);border-radius:8px;padding:0 12px;min-height:44px;cursor:pointer;font:600 .85rem system-ui}.clave-toggle:focus-visible{outline:2px solid var(--az);outline-offset:2px}
 .fila{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 </style>
 </head>
@@ -52,7 +53,9 @@ const post=o=>fetch(CONFIG.apiUrl,{method:"POST",body:JSON.stringify(o)}).then(r
 
 function login(msg){
   clearInterval(tmr);
-  app.innerHTML='<form class="box" id="lf"><h2>Entrar a la agenda</h2><label>Clave<input type="password" id="cl" autocomplete="current-password"></label><p class="err" id="le">'+(msg||"")+'</p><button class="btn btn-main">Entrar</button></form>';
+  app.innerHTML='<form class="box" id="lf"><h2>Entrar a la agenda</h2><label for="cl">Clave</label><div class="clave-fila"><input type="password" id="cl" name="password" autocomplete="current-password" required><button type="button" id="mostrarClave" class="clave-toggle" aria-controls="cl" aria-pressed="false">Mostrar</button></div><p class="err" id="le">'+(msg||"")+'</p><button class="btn btn-main">Entrar</button></form>';
+  const campo=document.getElementById("cl"),toggle=document.getElementById("mostrarClave");
+  toggle.onclick=()=>{const visible=campo.type==="password";campo.type=visible?"text":"password";toggle.textContent=visible?"Ocultar":"Mostrar";toggle.setAttribute("aria-pressed",String(visible));};
   document.getElementById("lf").onsubmit=e=>{e.preventDefault();clave=document.getElementById("cl").value;cargar()};
 }
 async function cargar(){
