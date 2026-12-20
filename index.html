@@ -131,7 +131,7 @@ html[data-theme=dark] .opc label:has(input:checked){color:#06151C}
           <select id="servicio" required><option value="">Elegí una opción</option><option>Reparación de aire acondicionado</option><option>Instalación de aire SIN materiales</option><option>Instalación de aire CON materiales</option><option>Limpieza / service de aire</option><option>Reparación de heladera o freezer</option><option>Reparación de lavarropas</option><option>Reparación de microondas</option><option>Cámara de frío</option><option>Otro equipo</option></select></label>
         <label>Marca y modelo del equipo<input id="equipo" placeholder="Ej: Samsung inverter 3000 frigorías"></label>
       </div>
-      <label>¿Qué le pasa al equipo?<textarea id="problema" placeholder="Ej: la heladera no enfría y hace ruido"></textarea></label>
+      <label><span id="preguntaEquipo">¿Qué le pasa al equipo?</span><textarea id="problema" placeholder="Ej: la heladera no enfría y hace ruido"></textarea></label>
       <div class="fila">
         <label>Día preferido<input type="date" id="fecha" required></label>
         <label>Barrio y dirección<input id="direccion" placeholder="Calle, número, barrio" autocomplete="street-address" required></label>
@@ -190,7 +190,9 @@ const diaAR=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"America/Argentina/Bue
 function limiteDia(n){const d=new Date(diaAR()+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)}
 fecha.min=limiteDia(C.diasAnticipacion);fecha.max=limiteDia(C.diasVisibles);
 let consulta=0, disponible=false;
-document.querySelectorAll("[data-plan]").forEach(a=>a.addEventListener("click",()=>{$("servicio").value=a.dataset.plan}));
+function actualizarPregunta(){const v=$("servicio").value.toLowerCase();let q="¿Qué problema presenta el equipo?",e="Ej: no enfría y hace ruido";if(v.includes("instalación")){q="¿Dónde querés instalar el equipo?";e="Ej: dormitorio, planta alta, distancia aproximada"}else if(v.includes("limpieza")){q="¿Qué mantenimiento necesitás?";e="Ej: limpieza de filtros y unidad exterior"}else if(v.includes("otro")||v.includes("cámara")){q="Contanos qué servicio necesitás";e="Ej: tipo de equipo y detalles del trabajo"}$("preguntaEquipo").textContent=q;$("problema").placeholder=e;}
+$("servicio").addEventListener("change",actualizarPregunta);actualizarPregunta();
+document.querySelectorAll("[data-plan]").forEach(a=>a.addEventListener("click",()=>{$("servicio").value=a.dataset.plan;actualizarPregunta()}));
 
 async function ocupados(){
   const turno=++consulta, dia=fecha.value, ins=[...horas.querySelectorAll("input")];
