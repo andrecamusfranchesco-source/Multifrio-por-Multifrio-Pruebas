@@ -67,7 +67,7 @@ html[data-theme=dark] .opc label:has(input:checked){color:#06151C}
   <div class="hero"><div class="wrap">
     <h1>Tu equipo funcionando, sin vueltas.</h1>
     <p>Instalamos y reparamos aires acondicionados, heladeras, freezers, lavarropas, microondas y cámaras de frío. Vamos a tu casa o negocio, y si hace falta nos llevamos el equipo a nuestro taller.</p>
-    <div class="acts"><a class="btn btn-main" href="#turno">Reservar turno</a><a class="btn btn-sec" href="#presupuestos">Ver presupuestos de aire</a></div>
+    <div class="acts"><a class="btn btn-main" href="#turno">Reservar turno</a><a class="btn btn-sec" href="#presupuestos">Consultar presupuesto de aire</a></div>
     <div class="chips"><span>Técnico matriculado</span><span>Visita a domicilio</span><span>Taller propio</span><span>Toda la línea blanca</span></div>
     <button class="btn btn-sec" id="instalar">Instalar app en este dispositivo</button>
     <p class="ios" id="ios">En iPhone o iPad: tocá <b>Compartir</b> y después <b>Agregar a inicio</b> para instalarla como app.</p>
@@ -104,14 +104,14 @@ html[data-theme=dark] .opc label:has(input:checked){color:#06151C}
   <section id="presupuestos"><div class="wrap">
     <h2>Instalación de aire acondicionado</h2><p class="sub">Dos opciones, según tengas o no los materiales.</p>
     <div class="tabla">
-      <div class="plan"><h3>Sin materiales</h3><div class="precio" data-precio="150000"></div>
+      <div class="plan"><h3>Sin materiales</h3><div class="precio">A presupuestar</div>
         <ul><li>Mano de obra completa</li><li>Puesta en marcha y prueba</li><li>Vos aportás caños, cable y soporte</li></ul>
-        <a class="btn btn-sec" href="#turno" data-plan="Instalación de aire SIN materiales">Pedir este presupuesto</a></div>
-      <div class="plan dest"><span class="badge">Recomendado</span><h3>Con materiales</h3><div class="precio" data-precio="220000"></div>
+        <a class="btn btn-sec" href="#turno" data-plan="Instalación de aire SIN materiales">Consultar presupuesto</a></div>
+      <div class="plan dest"><span class="badge">Recomendado</span><h3>Con materiales</h3><div class="precio">A presupuestar</div>
         <ul><li>Mano de obra completa</li><li>Caños, cable, soporte y accesorios</li><li>Puesta en marcha y prueba</li></ul>
-        <a class="btn btn-main" href="#turno" data-plan="Instalación de aire CON materiales">Pedir este presupuesto</a></div>
+        <a class="btn btn-main" href="#turno" data-plan="Instalación de aire CON materiales">Consultar presupuesto</a></div>
     </div>
-    <p class="nota">Precios de referencia. El valor final puede variar según la distancia entre unidades y la dificultad de la obra.</p>
+    <p class="nota">Presupuesto personalizado según la capacidad del equipo, los materiales, la distancia entre unidades y la dificultad de la instalación. Te confirmamos el precio antes de realizar el trabajo.</p>
   </div></section>
 
   <section id="pagos"><div class="wrap">
@@ -156,7 +156,7 @@ html[data-theme=dark] .opc label:has(input:checked){color:#06151C}
     <h2>Consultas</h2><p class="sub">Enviá tu consulta directamente a Multifrío.</p><form id="consultaForm" class="card" style="display:grid;gap:12px;max-width:650px"><label>Nombre<input name="nombre" required maxlength="80"></label><label>Teléfono<input name="telefono" type="tel" required maxlength="25"></label><label>Consulta<textarea name="mensaje" required maxlength="1000"></textarea></label><button class="btn btn-main">Enviar consulta</button><p id="consultaMsg" role="status"></p></form><h2>Preguntas frecuentes</h2><p class="sub"></p>
     <details><summary>¿Van a domicilio?</summary><p>Sí. Hacemos visitas a domicilio para revisar y reparar. Si la reparación es compleja, nos llevamos el equipo al taller.</p></details>
     <details><summary>¿Y si el equipo se lleva al taller?</summary><p>Lo reparamos ahí con más comodidad, lo probamos y te lo devolvemos funcionando.</p></details>
-    <details><summary>¿Qué incluye el presupuesto de instalación?</summary><p>El de $150.000 es solo mano de obra. El de $220.000 suma los materiales de instalación.</p></details>
+    <details><summary>¿Qué incluye el presupuesto de instalación?</summary><p>Podés solicitar una instalación con o sin materiales. El presupuesto se calcula según las características del equipo y del lugar. Te confirmamos el importe antes de realizar el trabajo.</p></details>
     <details><summary>¿Cómo se paga?</summary><p>Con efectivo o transferencia. No trabajamos con otros medios de pago.</p></details>
     <details><summary>¿Cómo confirmo mi turno?</summary><p>Te respondemos por WhatsApp para confirmar día y horario.</p></details>
   </div></section>
@@ -178,10 +178,10 @@ document.querySelectorAll("[data-nombre]").forEach(e=>e.textContent=C.nombre);
 $("t1").textContent=C.tel;$("t1").href="https://wa.me/"+C.whatsapp;
 $("t2").textContent=C.tel2;$("t2").href="https://wa.me/"+C.whatsapp2;
 $("mail").textContent=C.email;$("mail").href="mailto:"+C.email;
-document.querySelectorAll("[data-precio]").forEach(e=>e.textContent="$"+Number(e.dataset.precio).toLocaleString("es-AR"));
+
 $("wa").href="https://wa.me/"+C.whatsapp+"?text="+encodeURIComponent("Hola, quería hacer una consulta.");
 if(C.alias)$("pagotransf").textContent="Desde tu home banking o billetera virtual. Alias: "+C.alias;
-if(C.apiUrl){$("turnosub").textContent="Elegí día y horario libre. Tu turno queda registrado y te confirmamos por WhatsApp.";$("enviar").textContent="Reservar turno"}
+if(C.apiUrl){$("turnosub").textContent="Elegí día y horario libre. Tu solicitud queda registrada y te confirmamos por WhatsApp. Para instalaciones, te confirmamos el presupuesto antes de realizar el trabajo.";$("enviar").textContent="Reservar turno"}
 
 const horas=$("horas");
 C.horarios.forEach((h,i)=>{const l=document.createElement("label");l.innerHTML='<input type="radio" name="hora" value="'+h+'"'+(i?"":" checked")+'>'+h;horas.appendChild(l)});
