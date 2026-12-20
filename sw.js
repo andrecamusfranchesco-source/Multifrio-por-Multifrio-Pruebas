@@ -1,4 +1,4 @@
-const CACHE="multifrio-v7";
+const CACHE="multifrio-v8";
 const ARCHIVOS=["./","index.html","explorador.html","agenda.html","estilos.css","comun.js","datos.js","nieve-light.svg","nieve-dark.svg","icon.svg","icon-192.png","icon-512.png","manifest.webmanifest","agenda.webmanifest","icon-180.png","icon-maskable-512.png"];
 self.addEventListener("install",e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ARCHIVOS)));self.skipWaiting()});
 self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith("multifrio-")&&k!==CACHE).map(k=>caches.delete(k)))));self.clients.claim()});
@@ -11,3 +11,6 @@ self.addEventListener("fetch",e=>{
     return red;
   }));
 });
+
+self.addEventListener("push",e=>{let p;try{p=e.data.json()}catch(x){return}const d=p.data;if(!d||!d.title)return;e.waitUntil(self.registration.showNotification(d.title,{body:d.body,icon:"icon-192.png",badge:"icon-192.png",data:{vista:d.vista}}));});
+self.addEventListener("notificationclick",e=>{e.notification.close();const url=new URL("agenda.html"+(e.notification.data?.vista==="consultas"?"#consultas":""),self.registration.scope).href;e.waitUntil(clients.openWindow(url));});

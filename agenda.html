@@ -43,13 +43,16 @@ html[data-theme=dark] .f[aria-pressed=true]{color:#06151C}
 <script src="comun.js" defer></script>
 <script defer>
 addEventListener("DOMContentLoaded",()=>{
-const app=document.getElementById("app");let clave="",datos=[],consultas=[],vista="pend",tmr;
+const app=document.getElementById("app");let clave="",sesion="",datos=[],consultas=[],vista=location.hash==="#consultas"?"consultas":"pend",tmr;
 
+try{sesion=sessionStorage.getItem("multifrioSesion")||""}catch(e){}
+const FIREBASE={apiKey:"AIzaSyCTVjymUYKWtbIeIf_zBdcYjiDsaiB4aC0",authDomain:"multifrio-9764d.firebaseapp.com",projectId:"multifrio-9764d",storageBucket:"multifrio-9764d.firebasestorage.app",messagingSenderId:"384074661063",appId:"1:384074661063:web:58698ed5efcefa896992e2"};
+const VAPID="BH1fd8BusiF_FAzALf-vpIThf-IC3FN2b92SivG3-pwSnFUSZw6kDzuvRYckLTVrbNOnxWO5TmKwDSFQS2dWNkA";
 const iso=d=>{d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10)};
 const HOY=()=>iso(new Date());
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 function numWa(t){let d=String(t).replace(/\D/g,"").replace(/^0/,"");if(d.startsWith("54"))return d;d=d.replace(/^(\d{2,4})15/,"$1");return "549"+d}
-const post=o=>fetch(CONFIG.apiUrl,{method:"POST",body:JSON.stringify(o)}).then(r=>r.json()).catch(()=>({ok:false,error:"conexion"}));
+const post=o=>fetch(CONFIG.apiUrl,{method:"POST",body:JSON.stringify({...o,...(sesion?{sesion}:{})})}).then(r=>r.json()).catch(()=>({ok:false,error:"conexion"}));
 
 function login(msg){
   clearInterval(tmr);
@@ -60,23 +63,43 @@ function login(msg){
 }
 async function cargar(){
   if(!CONFIG.apiUrl){app.innerHTML='<div class="box"><h2>Falta conectar la agenda</h2><p>Seguí los pasos del archivo <b>Code.gs</b> y pegá la URL en <b>CONFIG.apiUrl</b> (archivo comun.js).</p></div>';return}
-  if(!clave)return login();
-  try{const j=await post({accion:"lista",clave});
+  if(!clave&&!sesion)return login();
+  try{if(clave){const l=await post({accion:"login",clave});clave="";if(l.error==="conexion")throw Error("conexion");if(!l.ok)return login("Clave incorrecta.");sesion=l.sesion;try{sessionStorage.setItem("multifrioSesion",sesion)}catch(e){}}
+    const j=await post({accion:"lista"});
     if(j.error==="conexion")throw new Error("conexion");
-    if(!j.ok){try{sessionStorage.removeItem("clave")}catch(e){}clave="";return login("Clave incorrecta.")}
+    if(!j.ok){try{sessionStorage.removeItem("multifrioSesion")}catch(e){}clave="";sesion="";return login("Sesión vencida o clave incorrecta.")}
     datos=j.turnos;consultas=j.consultas||[];document.getElementById("salir").hidden=false;pintar();
     clearInterval(tmr);tmr=setInterval(()=>{if(!document.hidden)recargar()},60000);
   }catch(e){app.innerHTML='<div class="box"><p>No se pudo conectar con la agenda. Revisá tu conexión.</p><button class="btn btn-main" onclick="location.reload()">Reintentar</button></div>'}
 }
-async function recargar(){try{const j=await post({accion:"lista",clave});if(j.ok){datos=j.turnos;consultas=j.consultas||[];lista()}}catch(e){}}
+async function recargar(){try{const j=await post({accion:"lista",clave});if(j.ok){datos=j.turnos;consultas=j.consultas||[];lista()}else if(j.error==="clave"){sesion="";try{sessionStorage.removeItem("multifrioSesion")}catch(e){}document.getElementById("salir").hidden=true;login("Sesión vencida.")}}catch(e){}}
 
 async function accion(o){const r=await post({...o,clave});if(r.ok)await recargar();else alert("No se pudo guardar: "+r.error)}
 function pintar(){
-  app.innerHTML='<p id="resumen" class="t"></p><div class="bar" id="bar"></div><div id="lista"></div><details style="margin-top:24px"><summary>Bloquear un horario</summary><form id="bf" class="box" style="margin-top:10px"><div class="fila"><label>Día<input type="date" id="bd" required></label><label>Franja<select id="bh"></select></label></div><p class="err" id="be"></p><button class="btn btn-sec">Bloquear</button></form></details>';
+  app.innerHTML='<button class="btn btn-sec" id="pushOn">🔔 Activar notificaciones</button> <button class="btn btn-sec" id="pushOff">Desactivar avisos</button><p id="pushStatus" role="status"></p><p id="resumen" class="t"></p><div class="bar" id="bar"></div><div id="lista"></div><details style="margin-top:24px"><summary>Bloquear un horario</summary><form id="bf" class="box" style="margin-top:10px"><div class="fila"><label>Día<input type="date" id="bd" required></label><label>Franja<select id="bh"></select></label></div><p class="err" id="be"></p><button class="btn btn-sec">Bloquear</button></form></details>';
   document.getElementById("bh").innerHTML=CONFIG.horarios.map(h=>"<option>"+h+"</option>").join("");
   document.getElementById("bf").onsubmit=async e=>{e.preventDefault();const r=await post({accion:"bloquear",clave,fecha:document.getElementById("bd").value,horario:document.getElementById("bh").value});
     document.getElementById("be").textContent=r.ok?"Horario bloqueado.":(r.error==="ocupado"?"Ya hay un turno en ese horario.":"No se pudo bloquear.");if(r.ok)recargar()};
+  document.getElementById("pushOn").onclick=()=>configPush(true);
+  document.getElementById("pushOff").onclick=()=>configPush(false);
   lista();
+}
+async function configPush(on){
+ const status=document.getElementById("pushStatus");
+ try{
+ if(!("Notification" in window)||!("serviceWorker" in navigator))throw Error("Dispositivo no compatible");
+ if(on && await Notification.requestPermission()!=="granted")throw Error("Permiso no concedido");
+ const {initializeApp}=await import("https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js");
+ const {getMessaging,getToken,deleteToken,isSupported,onMessage}=await import("https://www.gstatic.com/firebasejs/13.5.1/firebase-messaging.js");
+ if(!await isSupported())throw Error("Navegador no compatible");
+ const m=getMessaging(initializeApp(FIREBASE));
+ const reg=await navigator.serviceWorker.register("sw.js");await navigator.serviceWorker.ready;
+ const token=on?await getToken(m,{vapidKey:VAPID,serviceWorkerRegistration:reg}):localStorage.getItem("multifrioPushToken");
+ if(!token)throw Error("No hay dispositivo registrado");
+ const r=await post({accion:on?"pushRegistrar":"pushQuitar",token});if(!r.ok)throw Error("No se pudo guardar el dispositivo");
+ if(on){localStorage.setItem("multifrioPushToken",token);status.textContent="Notificaciones activadas.";onMessage(m,p=>{reg.showNotification(p.data.title,{body:p.data.body,icon:"icon-192.png",data:{vista:p.data.vista}});recargar()});}
+ else{await deleteToken(m);localStorage.removeItem("multifrioPushToken");status.textContent="Notificaciones desactivadas.";}
+ }catch(e){status.textContent=e.message;}
 }
 function lista(){
   const h=HOY(),vs=[["hoy","Hoy"],["prox","Próximos"],["pend","Pendientes"],["todos","Todos"],["consultas","Consultas"],["historial","Clientes"]];
@@ -106,7 +129,7 @@ function lista(){
     const r=await post({accion:"estado",clave,id:b.dataset.i,estado:b.dataset.e});
     if(r.ok){datos.find(t=>t.id===b.dataset.i).estado=b.dataset.e;lista()}else {b.disabled=false;alert("No se pudo actualizar el turno. Reintentá.")}});
 }
-document.getElementById("salir").onclick=e=>{e.preventDefault();try{sessionStorage.removeItem("clave")}catch(x){}clave="";datos=[];consultas=[];document.getElementById("salir").hidden=true;login()};
+document.getElementById("salir").onclick=async e=>{e.preventDefault();await post({accion:"salir"});sesion="";try{sessionStorage.removeItem("multifrioSesion")}catch(x){}clave="";datos=[];consultas=[];document.getElementById("salir").hidden=true;login()};
 cargar();
 });
 </script>
