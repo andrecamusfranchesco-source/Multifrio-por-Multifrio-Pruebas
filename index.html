@@ -54,7 +54,7 @@ html[data-theme=dark] .opc label:has(input:checked){color:#06151C}
 <header><div class="wrap">
   <a class="logo" href="#inicio">❄ <span data-nombre></span></a>
   <nav>
-    <a class="hm" href="#servicios">Servicios</a><a class="hm" href="#presupuestos">Presupuestos</a><a class="hm" href="explorador.html">Cuidá tu equipo</a><a href="#turno"><b>Turno</b></a>
+    <a class="hm" href="#servicios">Servicios</a><a class="hm" href="#presupuestos">Presupuestos</a><a class="hm" href="explorador.html">Cuidá tu equipo</a><a href="#seguimiento">Seguimiento</a><a href="#turno"><b>Turno</b></a>
     <div class="tema" role="group" aria-label="Tema de la pantalla">
       <button data-t="system" title="Predeterminado del sistema" aria-label="Tema del sistema">◐</button>
       <button data-t="light" title="Claro" aria-label="Tema claro">☀</button>
@@ -160,7 +160,7 @@ html[data-theme=dark] .opc label:has(input:checked){color:#06151C}
     <details><summary>¿Cómo se paga?</summary><p>Con efectivo o transferencia. No trabajamos con otros medios de pago.</p></details>
     <details><summary>¿Cómo confirmo mi turno?</summary><p>Te respondemos por WhatsApp para confirmar día y horario.</p></details>
   </div></section>
-</main>
+<section id="seguimiento"><div class="wrap"><h2>Seguimiento de tu servicio</h2><p>Ingresá el código privado de tu reserva para consultar el estado.</p><form id="seguirForm" class="box"><label for="seguirCodigo">Código de seguimiento</label><input id="seguirCodigo" required maxlength="32" autocomplete="off" spellcheck="false" placeholder="Código de 32 caracteres"><button class="btn btn-main">Consultar estado</button><div id="seguirResultado" role="status" aria-live="polite"></div></form></div></section></main>
 
 <footer><div class="wrap">
   <p><strong data-nombre></strong> · Técnico en refrigeración matriculado</p>
@@ -188,7 +188,7 @@ C.horarios.forEach((h,i)=>{const l=document.createElement("label");l.innerHTML='
 const fecha=$("fecha");
 const diaAR=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"America/Argentina/Buenos_Aires",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
 function limiteDia(n){const d=new Date(diaAR()+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)}
-fecha.min=limiteDia(C.diasAnticipacion);fecha.max=limiteDia(C.diasVisibles);
+fecha.min=limiteDia(0);fecha.max=limiteDia(C.diasVisibles);
 let consulta=0, disponible=false;
 const camposAire=[['Tipo de equipo',['Split','Ventana','Portátil','Piso-techo','Otro','No sé']],['Capacidad (frigorías o BTU)',null],['Tecnología',['Inverter','Convencional','No sé']],['Ubicación de unidad exterior',['Planta baja','Balcón','Terraza','En altura','No sé']]];
 function actualizarPregunta(){const v=$("servicio").value.toLowerCase(),aire=v.includes("aire"),tras=v.includes("reinstalación"),des=v.includes("desinstalación"),inst=v.includes("instalación")&&!des;let q="¿Qué problema presenta el equipo?",e="Ej: no enfría y hace ruido",campos=[];
@@ -206,20 +206,20 @@ document.querySelectorAll("[data-plan]").forEach(a=>a.addEventListener("click",(
 
 async function ocupados(){
   const turno=++consulta, dia=fecha.value, ins=[...horas.querySelectorAll("input")];
-  disponible=false;ins.forEach(i=>{i.disabled=true;i.checked=false});
+  const anterior=ins.find(i=>i.checked)?.value;disponible=false;ins.forEach(i=>{i.disabled=true;i.checked=false});
   if(!dia)return;
   if(dia<fecha.min||dia>fecha.max){$("err").textContent="Elegí un día habilitado.";return}
   $("err").textContent="Consultando horarios…";
-  try{const j=C.apiUrl?await (await fetch(C.apiUrl+"?action=libres&fecha="+encodeURIComponent(dia))).json():{ok:true,ocupados:[]};
+  try{const j=C.apiUrl?await (await fetch(C.apiUrl+"?action=libres&fecha="+encodeURIComponent(dia)+"&_="+Date.now(),{cache:"no-store"})).json():{ok:true,ocupados:[]};
     if(turno!==consulta)return;
     if(!j.ok||!Array.isArray(j.ocupados))throw new Error();
     ins.forEach(i=>i.disabled=j.ocupados.includes(i.value)||(Array.isArray(j.horarios)&&!j.horarios.includes(i.value)));
-    const libre=ins.find(i=>!i.disabled);if(libre)libre.checked=true;
+    const libre=ins.find(i=>!i.disabled&&i.value===anterior)||ins.find(i=>!i.disabled);if(libre)libre.checked=true;
     disponible=!!libre;$("err").textContent=libre?"":"No quedan horarios libres.";
   }catch(e){if(turno===consulta)$("err").textContent="No pudimos consultar horarios. Cambiá la fecha o reintentá."}
 }
 ocupados();
-fecha.addEventListener("change",ocupados);
+fecha.addEventListener("change",ocupados);window.addEventListener("focus",()=>{if(fecha.value)ocupados()});document.addEventListener("visibilitychange",()=>{if(!document.hidden&&fecha.value)ocupados()});setInterval(()=>{if(!document.hidden&&fecha.value&&!$("form").querySelector("button:disabled"))ocupados()},30000);
 
 $("form").addEventListener("submit",async ev=>{
   ev.preventDefault();const v=id=>$(id).value.trim(),err=$("err");
@@ -245,11 +245,13 @@ $("form").addEventListener("submit",async ev=>{
     if(!j.ok){await ocupados();err.textContent=j.error==="ocupado"?"Ese horario se acaba de ocupar. Elegí otro.":j.error==="limite"?"Ya tenés varias solicitudes pendientes. Contactanos por WhatsApp.":"No pudimos registrar el turno. Probá de nuevo o escribinos por WhatsApp.";return}
     $("form").hidden=true;const ok=$("ok");ok.hidden=false;
     ok.innerHTML='<h3>✔ Turno solicitado</h3><p style="margin:8px 0 16px">'+fechaTxt+', de '+hora+'. Te confirmamos por WhatsApp.</p><a class="btn btn-main" target="_blank" rel="noopener" href="'+wa+'">Contactar por WhatsApp (opcional)</a>';
+    if(j.codigo){const p=document.createElement("p");p.textContent="Guardá tu código privado de seguimiento: "+j.codigo;p.style.overflowWrap="anywhere";ok.append(p);const a=document.createElement("a");a.className="btn btn-sec";a.href="#seguimiento";a.textContent="Consultar seguimiento";a.onclick=()=>{$("seguirCodigo").value=j.codigo};ok.append(a);}
     ok.scrollIntoView({behavior:"smooth",block:"center"});
   }catch(e){err.textContent="Sin conexión con la agenda. Podés enviar el pedido por WhatsApp.";window.open(wa,"_blank")}
   finally{b.disabled=false;b.textContent="Reservar turno"}
 });
 
+$("seguirForm").onsubmit=async e=>{e.preventDefault();const b=e.currentTarget.querySelector("button"),out=$("seguirResultado"),codigo=$("seguirCodigo").value.trim().toLowerCase();out.textContent="";if(!/^[a-f0-9]{32}$/.test(codigo)){out.textContent="Revisá el código de seguimiento.";return;}b.disabled=true;try{const j=await fetch(C.apiUrl,{method:"POST",body:JSON.stringify({accion:"seguir",codigo})}).then(r=>r.json());if(!j.ok){out.textContent="No se encontró el servicio o no está disponible. Revisá el código.";return;}const h=document.createElement("h3");h.textContent=j.estado;const p=document.createElement("p");p.textContent="Turno: "+j.fecha+" · "+j.horario;out.append(h,p);if(j.actualizado){const a=document.createElement("p");a.textContent="Actualizado: "+new Date(j.actualizado).toLocaleString("es-AR",{timeZone:"America/Argentina/Buenos_Aires"});out.append(a);}}catch(e){out.textContent="Sin conexión. Reintentá."}finally{b.disabled=false}};
 $("consultaForm").onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector("button"),m=$("consultaMsg");b.disabled=true;try{const j=await fetch(C.apiUrl,{method:"POST",body:JSON.stringify({accion:"consulta",...Object.fromEntries(new FormData(f))})}).then(r=>r.json());m.textContent=j.ok?"Consulta registrada. Te contactaremos.":j.error==="limite"?"Alcanzaste el límite de 10 consultas por número de teléfono en 24 horas. Intentá más tarde o contactanos por WhatsApp.":"No se pudo registrar. Reintentá o contactanos por WhatsApp.";if(j.ok)f.reset()}catch(e){m.textContent="Sin conexión. Reintentá."}finally{b.disabled=false}};
 let pr;const bi=$("instalar");
 addEventListener("beforeinstallprompt",e=>{e.preventDefault();pr=e;bi.style.display="inline-block"});
