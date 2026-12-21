@@ -1,5 +1,5 @@
 const PREFIX="multifrio-"+encodeURIComponent(self.registration.scope)+"-";
-const CACHE=PREFIX+"v492";
+const CACHE=PREFIX+"v493";
 const ARCHIVOS=["./","index.html","explorador.html","agenda.html","estilos.css","comun.js","datos.js","nieve-light.svg","nieve-dark.svg","icon.svg","icon-192.png","icon-512.png","manifest.webmanifest","agenda.webmanifest","icon-180.png","icon-maskable-512.png"];
 self.addEventListener("install",e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ARCHIVOS)));self.skipWaiting()});
 self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith(PREFIX)&&k!==CACHE).map(k=>caches.delete(k)))));self.clients.claim()});
@@ -9,6 +9,7 @@ self.addEventListener("fetch",e=>{
   if(e.request.method!=="GET"||u.origin!==location.origin||!u.pathname.startsWith(new URL(self.registration.scope).pathname))return;
   e.respondWith((async()=>{
     try {
+      if(e.request.mode!=="navigate"&&ARCHIVOS.some(x=>new URL(x,self.registration.scope).pathname===u.pathname)){const hit=await (await caches.open(CACHE)).match(e.request);if(hit)return hit;}
       const r=await fetch(e.request);
       if(r.ok){const copia=r.clone();try{const c=await caches.open(CACHE);await c.put(e.request,copia)}catch(_){} }
       return r;
