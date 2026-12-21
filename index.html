@@ -217,20 +217,23 @@ function detallesReserva(){return [...$("camposTecnicos").querySelectorAll("[dat
 $("servicio").addEventListener("change",actualizarPregunta);actualizarPregunta();
 document.querySelectorAll("[data-plan]").forEach(a=>a.addEventListener("click",()=>{$("servicio").value=a.dataset.plan;actualizarPregunta()}));
 
+let controladorHorarios=null;
 let ultimaConsulta=0,ultimoDia="",consultaEnCurso=false;
 async function ocupados(){
-  const dia=fecha.value;if(dia===ultimoDia&&(consultaEnCurso||Date.now()-ultimaConsulta<1000))return;ultimoDia=dia;ultimaConsulta=Date.now();const turno=++consulta, ins=[...horas.querySelectorAll("input")];
+  const dia=fecha.value;if(dia===ultimoDia&&(consultaEnCurso||Date.now()-ultimaConsulta<1000))return;controladorHorarios?.abort();controladorHorarios=null;ultimoDia=dia;consultaEnCurso=false;ultimaConsulta=Date.now();const turno=++consulta, ins=[...horas.querySelectorAll("input")];
   const anterior=ins.find(i=>i.checked)?.value;disponible=false;ins.forEach(i=>{i.disabled=true;i.checked=false});
-  if(!dia)return;
+  if(!dia){$("err").textContent="";return;}
   if(dia<fecha.min||dia>fecha.max){$("err").textContent="Elegí un día habilitado.";return}
   $("err").textContent="Consultando horarios…";consultaEnCurso=true;
-  try{const j=C.apiUrl?await (await fetch(C.apiUrl+"?action=libres&fecha="+encodeURIComponent(dia)+"&_="+Date.now(),{cache:"no-store"})).json():{ok:true,ocupados:[]};
+  const control=controladorHorarios=new AbortController();
+  const espera=setTimeout(()=>control.abort(),20000);
+  try{const j=C.apiUrl?await (await fetch(C.apiUrl+"?action=libres&fecha="+encodeURIComponent(dia)+"&_="+Date.now(),{cache:"no-store",signal:control.signal})).json():{ok:true,ocupados:[]};
     if(turno!==consulta)return;
     if(!j.ok||!Array.isArray(j.ocupados))throw new Error();
     ins.forEach(i=>i.disabled=j.ocupados.includes(i.value)||(Array.isArray(j.horarios)&&!j.horarios.includes(i.value)));
     const libre=ins.find(i=>!i.disabled&&i.value===anterior)||ins.find(i=>!i.disabled);if(libre)libre.checked=true;
     disponible=!!libre;$("err").textContent=libre?"":"No quedan horarios libres.";
-  }catch(e){if(turno===consulta)$("err").textContent="No pudimos consultar horarios. Cambiá la fecha o reintentá."}finally{if(turno===consulta)consultaEnCurso=false}
+  }catch(e){if(turno===consulta)$("err").textContent="No pudimos consultar horarios. Cambiá la fecha o reintentá."}finally{clearTimeout(espera);if(turno===consulta){consultaEnCurso=false;controladorHorarios=null}}
 }
 ocupados();
 fecha.addEventListener("change",ocupados);window.addEventListener("focus",()=>{if(fecha.value)ocupados()});document.addEventListener("visibilitychange",()=>{if(!document.hidden&&fecha.value)ocupados()});setInterval(()=>{if(!document.hidden&&fecha.value&&!$("form").querySelector("button:disabled"))ocupados()},30000);
@@ -256,7 +259,7 @@ $("form").addEventListener("submit",async ev=>{
   try{
     const r=await fetch(C.apiUrl,{method:"POST",body:JSON.stringify({accion:"crear",fecha:v("fecha"),horario:hora,servicio:v("servicio"),equipo:v("equipo"),problema:[v("problema"),detalles].filter(Boolean).join(" · "),direccion:v("direccion"),nombre:v("nombre"),telefono:v("tel"),pago})});
     const j=await r.json();
-    if(!j.ok){await ocupados();err.textContent=j.error==="ocupado"?"Ese horario se acaba de ocupar. Elegí otro.":j.error==="limite"?"Ya tenés varias solicitudes pendientes. Contactanos por WhatsApp.":"No pudimos registrar el turno. Probá de nuevo o escribinos por WhatsApp.";return}
+    if(!j.ok){ultimaConsulta=0;await ocupados();err.textContent=j.error==="ocupado"?"Ese horario se acaba de ocupar. Elegí otro.":j.error==="limite"?"Ya tenés varias solicitudes pendientes. Contactanos por WhatsApp.":"No pudimos registrar el turno. Probá de nuevo o escribinos por WhatsApp.";return}
     $("form").hidden=true;const ok=$("ok");ok.hidden=false;
     ok.innerHTML='<h3>✔ Turno solicitado</h3><p style="margin:8px 0 16px">'+fechaTxt+', de '+hora+'. Te confirmamos por WhatsApp.</p><a class="btn btn-main" target="_blank" rel="noopener" href="'+wa+'">Contactar por WhatsApp (opcional)</a>';
     if(j.codigo){const p=document.createElement("p");p.textContent="Guardá tu código privado de seguimiento: "+j.codigo;p.style.overflowWrap="anywhere";ok.append(p);const a=document.createElement("a");a.className="btn btn-sec";a.href="#seguimiento="+encodeURIComponent(j.codigo);a.textContent="Consultar seguimiento";ok.append(a);}

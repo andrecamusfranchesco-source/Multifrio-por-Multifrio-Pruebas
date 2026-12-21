@@ -1,19 +1,32 @@
 const PREFIX="multifrio-"+encodeURIComponent(self.registration.scope)+"-";
-const CACHE=PREFIX+"v4936";
+const CACHE=PREFIX+"v4937";
 const ARCHIVOS=["./","index.html","explorador.html","agenda.html","estilos.css","comun.js","datos.js","nieve-light.svg","nieve-dark.svg","icon.svg","icon-192.png","icon-512.png","manifest.webmanifest","agenda.webmanifest","icon-180.png","icon-maskable-512.png"];
-self.addEventListener("install",e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ARCHIVOS)));self.skipWaiting()});
-self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith(PREFIX)&&k!==CACHE).map(k=>caches.delete(k)))));self.clients.claim()});
-/* Red primero; caché de respaldo. Clonar antes de devolver la respuesta. */
+const recursos=new Set(ARCHIVOS.map(x=>new URL(x,self.registration.scope).href));
+self.addEventListener("install",e=>e.waitUntil((async()=>{
+  const cache=await caches.open(CACHE);
+  await cache.addAll(ARCHIVOS.map(x=>new Request(new URL(x,self.registration.scope),{cache:"reload"})));
+  await self.skipWaiting();
+})()));
+self.addEventListener("activate",e=>e.waitUntil((async()=>{
+  const keys=await caches.keys();
+  await Promise.all(keys.filter(k=>k.startsWith(PREFIX)&&k!==CACHE).map(k=>caches.delete(k)));
+  await self.clients.claim();
+})()));
+// Solo se persisten los archivos instalados. Las navegaciones consultan la red.
 self.addEventListener("fetch",e=>{
-  const u=new URL(e.request.url);
-  if(e.request.method!=="GET"||u.origin!==location.origin||!u.pathname.startsWith(new URL(self.registration.scope).pathname))return;
+  const req=e.request;
+  if(req.method!=="GET")return;
+  const url=new URL(req.url);
+  url.search="";url.hash="";
+  if(!recursos.has(url.href))return;
   e.respondWith((async()=>{
-    try {
-      if(e.request.mode!=="navigate"&&ARCHIVOS.some(x=>new URL(x,self.registration.scope).pathname===u.pathname)){const hit=await (await caches.open(CACHE)).match(e.request);if(hit)return hit;}
-      const r=await fetch(e.request);
-      if(r.ok){const copia=r.clone();try{const c=await caches.open(CACHE);await c.put(e.request,copia)}catch(_){} }
-      return r;
-    } catch(_) {return (await (await caches.open(CACHE)).match(e.request))||Response.error()}
+    const respaldo=async()=> (await caches.open(CACHE)).match(url.href);
+    if(req.mode!=="navigate"&&!new URL(req.url).search){
+      const local=await respaldo().catch(()=>null);
+      if(local)return local;
+    }
+    try{return await fetch(req)}
+    catch(_){return (await respaldo())||Response.error()}
   })());
 });
 
