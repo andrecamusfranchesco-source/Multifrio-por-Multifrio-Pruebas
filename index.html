@@ -212,19 +212,20 @@ function detallesReserva(){return [...$("camposTecnicos").querySelectorAll("[dat
 $("servicio").addEventListener("change",actualizarPregunta);actualizarPregunta();
 document.querySelectorAll("[data-plan]").forEach(a=>a.addEventListener("click",()=>{$("servicio").value=a.dataset.plan;actualizarPregunta()}));
 
+let ultimaConsulta=0,ultimoDia="",consultaEnCurso=false;
 async function ocupados(){
-  const turno=++consulta, dia=fecha.value, ins=[...horas.querySelectorAll("input")];
+  const dia=fecha.value;if(dia===ultimoDia&&(consultaEnCurso||Date.now()-ultimaConsulta<1000))return;ultimoDia=dia;ultimaConsulta=Date.now();const turno=++consulta, ins=[...horas.querySelectorAll("input")];
   const anterior=ins.find(i=>i.checked)?.value;disponible=false;ins.forEach(i=>{i.disabled=true;i.checked=false});
   if(!dia)return;
   if(dia<fecha.min||dia>fecha.max){$("err").textContent="Elegí un día habilitado.";return}
-  $("err").textContent="Consultando horarios…";
+  $("err").textContent="Consultando horarios…";consultaEnCurso=true;
   try{const j=C.apiUrl?await (await fetch(C.apiUrl+"?action=libres&fecha="+encodeURIComponent(dia)+"&_="+Date.now(),{cache:"no-store"})).json():{ok:true,ocupados:[]};
     if(turno!==consulta)return;
     if(!j.ok||!Array.isArray(j.ocupados))throw new Error();
     ins.forEach(i=>i.disabled=j.ocupados.includes(i.value)||(Array.isArray(j.horarios)&&!j.horarios.includes(i.value)));
     const libre=ins.find(i=>!i.disabled&&i.value===anterior)||ins.find(i=>!i.disabled);if(libre)libre.checked=true;
     disponible=!!libre;$("err").textContent=libre?"":"No quedan horarios libres.";
-  }catch(e){if(turno===consulta)$("err").textContent="No pudimos consultar horarios. Cambiá la fecha o reintentá."}
+  }catch(e){if(turno===consulta)$("err").textContent="No pudimos consultar horarios. Cambiá la fecha o reintentá."}finally{if(turno===consulta)consultaEnCurso=false}
 }
 ocupados();
 fecha.addEventListener("change",ocupados);window.addEventListener("focus",()=>{if(fecha.value)ocupados()});document.addEventListener("visibilitychange",()=>{if(!document.hidden&&fecha.value)ocupados()});setInterval(()=>{if(!document.hidden&&fecha.value&&!$("form").querySelector("button:disabled"))ocupados()},30000);
