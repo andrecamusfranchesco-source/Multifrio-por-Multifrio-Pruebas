@@ -53,6 +53,8 @@ html[data-theme=dark] .opc label:has(input:checked){color:#06151C}
 .ok{background:var(--card);border:2px solid var(--ok);border-radius:var(--r);padding:22px;max-width:720px}
 .wa{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));background:#1FA855;color:#fff;border-radius:99px;padding:14px 20px;font-weight:700;text-decoration:none;box-shadow:0 4px 14px rgba(0,0,0,.3);z-index:6}
 #instalar{display:none;margin-top:20px}.ios{display:none;font-size:.9rem;color:var(--mu);margin-top:12px}
+
+#otroServicioWrap[hidden] { display: none !important; }
 </style>
 </head>
 <body>
@@ -134,7 +136,7 @@ html[data-theme=dark] .opc label:has(input:checked){color:#06151C}
     <form id="form" novalidate>
       <div class="fila">
         <label>Servicio
-          <select id="servicio" required><option value="">Elegí una opción</option><option>Reparación de aire acondicionado</option><option>Preinstalación de aire acondicionado</option><option>Instalación de aire SIN materiales</option><option>Instalación de aire CON materiales</option><option>Desinstalación de aire</option><option>Desinstalación y reinstalación de aire</option><option>Carga de refrigerante de aire</option><option>Limpieza / service de aire</option><option>Reparación de heladera o freezer</option><option>Reparación de lavarropas</option><option>Reparación de microondas</option><option>Reparación de cámaras de frío</option><option>Otro equipo</option><option>Otro trabajo</option></select><label id="otroServicioWrap" hidden>Especificá el trabajo<input id="otroServicio" maxlength="100" disabled></label></label>
+          <select id="servicio" required><option value="">Elegí una opción</option><option>Reparación de aire acondicionado</option><option>Preinstalación de aire acondicionado</option><option>Instalación de aire SIN materiales</option><option>Instalación de aire CON materiales</option><option>Desinstalación de aire</option><option>Desinstalación y reinstalación de aire</option><option>Carga de refrigerante de aire</option><option>Limpieza / service de aire</option><option>Reparación de heladera o freezer</option><option>Reparación de lavarropas</option><option>Reparación de microondas</option><option>Reparación de cámaras de frío</option><option>Otro equipo</option><option>Otro trabajo</option></select></label><label id="otroServicioWrap" hidden>Especificá el trabajo<input id="otroServicio" maxlength="100" disabled></label>
         <label>Marca y modelo del equipo (opcional)<input id="equipo" placeholder="Ej: Samsung inverter 3000 frigorías"></label>
       </div>
       <div id="datosTecnicos" hidden style="padding:16px;border:1px solid currentColor;border-radius:12px;margin:12px 0"><strong>Detalles del equipo</strong><p style="font-size:.9em;margin:6px 0 12px">Opcionales. Completá solo lo que conozcas.</p><div id="camposTecnicos" class="fila"></div></div><label><span id="preguntaEquipo">¿Qué le pasa al equipo?</span><textarea id="problema" maxlength="350" placeholder="Ej: la heladera no enfría y hace ruido"></textarea></label>
