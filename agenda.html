@@ -32,6 +32,7 @@ html[data-theme=dark] .f[aria-pressed=true]{color:#06151C}
 </style>
 </head>
 <body>
+<div style="background:#f4c95d;color:#241b00;text-align:center;padding:7px;font:600 13px system-ui">ENTORNO DE PRUEBAS · No ingresar datos reales</div>
 <header><div class="wrap">
   <span class="logo">❄ Agenda Multifrío</span>
   <nav><a href="#" id="salir" hidden>Salir</a>
@@ -47,7 +48,7 @@ html[data-theme=dark] .f[aria-pressed=true]{color:#06151C}
 addEventListener("DOMContentLoaded",()=>{
 const app=document.getElementById("app");let config={dias:[1,2,3,4,5,6],horarios:[],cierres:[]};let clave="",sesion="",datos=[],consultas=[],vista=location.hash==="#consultas"?"consultas":"pend",tmr;
 
-try{sesion=sessionStorage.getItem("multifrioSesion")||""}catch(e){}
+try{sesion=sessionStorage.getItem(("multifrioSesion:"+location.pathname))||""}catch(e){}
 const FIREBASE={apiKey:"AIzaSyCTVjymUYKWtbIeIf_zBdcYjiDsaiB4aC0",authDomain:"multifrio-9764d.firebaseapp.com",projectId:"multifrio-9764d",storageBucket:"multifrio-9764d.firebasestorage.app",messagingSenderId:"384074661063",appId:"1:384074661063:web:58698ed5efcefa896992e2"};
 const VAPID="BH1fd8BusiF_FAzALf-vpIThf-IC3FN2b92SivG3-pwSnFUSZw6kDzuvRYckLTVrbNOnxWO5TmKwDSFQS2dWNkA";
 const iso=d=>{d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10)};
@@ -67,15 +68,15 @@ function login(msg){
 async function cargar(){
   if(!CONFIG.apiUrl){app.innerHTML='<div class="box"><h2>Falta conectar la agenda</h2><p>Seguí los pasos del archivo <b>Code.gs</b> y pegá la URL en <b>CONFIG.apiUrl</b> (archivo comun.js).</p></div>';return}
   if(!clave&&!sesion)return login();
-  try{let j;if(clave){const l=await post({accion:"login",clave});clave="";if(l.error==="conexion")throw Error("conexion");if(!l.ok)return login("Clave incorrecta.");sesion=l.sesion;j=l;try{sessionStorage.setItem("multifrioSesion",sesion)}catch(e){}}
+  try{let j;if(clave){const l=await post({accion:"login",clave});clave="";if(l.error==="conexion")throw Error("conexion");if(!l.ok)return login(l.error==="bloqueo_login"?"Demasiados intentos. Esperá 15 minutos.":"Clave incorrecta.");sesion=l.sesion;j=l;try{sessionStorage.setItem(("multifrioSesion:"+location.pathname),sesion)}catch(e){}}
     j=j||await post({accion:"lista"});
     if(j.error==="conexion")throw new Error("conexion");
-    if(!j.ok){try{sessionStorage.removeItem("multifrioSesion")}catch(e){}clave="";sesion="";return login("Sesión vencida o clave incorrecta.")}
+    if(!j.ok){try{sessionStorage.removeItem(("multifrioSesion:"+location.pathname))}catch(e){}clave="";sesion="";return login("Sesión vencida o clave incorrecta.")}
     datos=j.turnos;consultas=j.consultas||[];config=j.config||config;document.getElementById("salir").hidden=false;pintar();
     clearInterval(tmr);tmr=setInterval(()=>{if(!document.hidden&&vista!=="config"&&!document.querySelector("dialog[open]"))recargar()},60000);
   }catch(e){app.innerHTML='<div class="box"><p>No se pudo conectar con la agenda. Revisá tu conexión.</p><button class="btn btn-main" onclick="location.reload()">Reintentar</button></div>'}
 }
-async function recargar(){try{const j=await post({accion:"lista",clave});if(j.ok){datos=j.turnos;consultas=j.consultas||[];config=j.config||config;lista()}else if(j.error==="clave"){sesion="";try{sessionStorage.removeItem("multifrioSesion")}catch(e){}document.getElementById("salir").hidden=true;login("Sesión vencida.")}}catch(e){}}
+async function recargar(){try{const j=await post({accion:"lista",clave});if(j.ok){datos=j.turnos;consultas=j.consultas||[];config=j.config||config;lista()}else if(j.error==="clave"){sesion="";try{sessionStorage.removeItem(("multifrioSesion:"+location.pathname))}catch(e){}document.getElementById("salir").hidden=true;login("Sesión vencida.")}}catch(e){}}
 
 async function accion(o){const r=await post({...o,clave});if(r.ok)await recargar();else alert("No se pudo guardar: "+r.error)}
 function pintar(){
@@ -98,11 +99,11 @@ async function configPush(on){
  if(!await isSupported())throw Error("Navegador no compatible");
  const m=getMessaging(initializeApp(FIREBASE));
  const reg=await navigator.serviceWorker.register("sw.js");await navigator.serviceWorker.ready;
- const token=on?await getToken(m,{vapidKey:VAPID,serviceWorkerRegistration:reg}):localStorage.getItem("multifrioPushToken");
+ const token=on?await getToken(m,{vapidKey:VAPID,serviceWorkerRegistration:reg}):localStorage.getItem(("multifrioPushToken:"+location.pathname));
  if(!token)throw Error("No hay dispositivo registrado");
  const r=await post({accion:on?"pushRegistrar":"pushQuitar",token});if(!r.ok)throw Error("No se pudo guardar el dispositivo");
- if(on){localStorage.setItem("multifrioPushToken",token);status.textContent="Notificaciones activadas.";onMessage(m,p=>{reg.showNotification(p.data.title,{body:p.data.body,icon:"icon-192.png",data:{vista:p.data.vista}});recargar()});}
- else{await deleteToken(m);localStorage.removeItem("multifrioPushToken");status.textContent="Notificaciones desactivadas.";}
+ if(on){localStorage.setItem(("multifrioPushToken:"+location.pathname),token);status.textContent="Notificaciones activadas.";onMessage(m,p=>{reg.showNotification(p.data.title,{body:p.data.body,icon:"icon-192.png",data:{vista:p.data.vista}});recargar()});}
+ else{await deleteToken(m);localStorage.removeItem(("multifrioPushToken:"+location.pathname));status.textContent="Notificaciones desactivadas.";}
  }catch(e){status.textContent=e.message;}
 }
 const pesos=n=>Number(n||0).toLocaleString("es-AR",{style:"currency",currency:"ARS"});
@@ -150,7 +151,7 @@ function lista(){
     const r=await post({accion:"estado",clave,id:b.dataset.i,estado:b.dataset.e});
     if(r.ok){datos.find(t=>t.id===b.dataset.i).estado=b.dataset.e;lista()}else {b.disabled=false;b.textContent="Reintentar";alert("No se pudo actualizar el turno. Reintentá.")}});
 }
-document.getElementById("salir").onclick=async e=>{e.preventDefault();await post({accion:"salir"});sesion="";try{sessionStorage.removeItem("multifrioSesion")}catch(x){}clave="";datos=[];consultas=[];document.getElementById("salir").hidden=true;login()};
+document.getElementById("salir").onclick=async e=>{e.preventDefault();await post({accion:"salir"});sesion="";try{sessionStorage.removeItem(("multifrioSesion:"+location.pathname))}catch(x){}clave="";datos=[];consultas=[];document.getElementById("salir").hidden=true;login()};
 cargar();
 });
 </script>
