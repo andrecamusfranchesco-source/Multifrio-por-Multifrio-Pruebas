@@ -18,9 +18,14 @@
 .acts{display:flex;gap:12px;flex-wrap:wrap}
 .chips{display:flex;gap:10px;margin-top:34px;flex-wrap:wrap}
 .chips span{background:var(--card);border-radius:99px;padding:6px 14px;font-size:.9rem;color:var(--az);font-weight:600}
-section{padding:52px 0;content-visibility:auto;contain-intrinsic-size:auto 600px}
-.como{background:var(--band);color:#fff}.como .sub{color:#A9C6D2}
-.como .card{background:var(--band2);border-color:#2A5A70}.como .card p{color:#BBD3DD}
+section{padding:52px 0}
+html{scroll-padding-top:var(--header-offset,72px)}
+#seguimiento{overflow-anchor:none}
+#seguimiento .wrap{min-width:0}
+#seguirResultado{overflow-wrap:anywhere}
+@media(max-width:600px){#seguimiento{padding:24px 0 40px}#seguirForm{padding:16px;min-width:0}}
+.como{background:transparent;color:var(--tx)}.como .sub{color:var(--mu)}
+.como .card{background:var(--card);border-color:var(--ln)}.como .card p{color:var(--mu)}
 .tabla{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
 .plan{position:relative;background:var(--card);border-radius:var(--r);padding:26px;border:2px solid var(--ln)}
 .plan.dest{border-color:var(--az)}
@@ -252,16 +257,38 @@ $("form").addEventListener("submit",async ev=>{
   finally{b.disabled=false;b.textContent="Reservar turno"}
 });
 
-$("seguirForm").onsubmit=async e=>{e.preventDefault();const b=e.currentTarget.querySelector("button"),out=$("seguirResultado"),codigo=$("seguirCodigo").value.trim().toLowerCase();out.textContent="";if(!/^[a-f0-9]{32}$/.test(codigo)){out.textContent="Revisá el código de seguimiento.";return;}b.disabled=true;try{const j=await fetch(C.apiUrl,{method:"POST",body:JSON.stringify({accion:"seguir",codigo})}).then(r=>r.json());if(!j.ok){out.textContent="No se encontró el servicio o no está disponible. Revisá el código.";return;}const h=document.createElement("h3");h.textContent=j.estado;const p=document.createElement("p");p.textContent="Turno: "+j.fecha+" · "+j.horario;out.append(h,p);if(j.actualizado){const a=document.createElement("p");a.textContent="Actualizado: "+new Date(j.actualizado).toLocaleString("es-AR",{timeZone:"America/Argentina/Buenos_Aires"});out.append(a);}}catch(e){out.textContent="Sin conexión. Reintentá."}finally{b.disabled=false}};
+$("seguirForm").onsubmit=async e=>{e.preventDefault();const b=e.currentTarget.querySelector("button"),out=$("seguirResultado"),codigo=$("seguirCodigo").value.trim().toLowerCase();out.textContent="";if(!/^[a-f0-9]{32}$/.test(codigo)){out.textContent="Revisá el código de seguimiento.";return;}b.disabled=true;out.textContent="Consultando estado…";try{const j=await fetch(C.apiUrl,{method:"POST",body:JSON.stringify({accion:"seguir",codigo})}).then(r=>r.json());if(!j.ok){out.textContent="No se encontró el servicio o no está disponible. Revisá el código.";return;}out.textContent="";const h=document.createElement("h3");h.textContent=j.estado;const p=document.createElement("p");p.textContent="Turno: "+j.fecha+" · "+j.horario;out.append(h,p);if(j.actualizado){const a=document.createElement("p");a.textContent="Actualizado: "+new Date(j.actualizado).toLocaleString("es-AR",{timeZone:"America/Argentina/Buenos_Aires"});out.append(a);}}catch(e){out.textContent="Sin conexión. Reintentá."}finally{b.disabled=false}};
+const cabecera=document.querySelector("header");
+function actualizarOffset(){document.documentElement.style.setProperty("--header-offset",(Math.ceil(cabecera.getBoundingClientRect().height)+12)+"px");}
+actualizarOffset();
+if(window.ResizeObserver)new ResizeObserver(actualizarOffset).observe(cabecera);
+window.addEventListener("resize",actualizarOffset);
+let seguimientoVisita=0;
 function abrirSeguimientoEnlace(){
  const m=location.hash.match(/^#seguimiento=([a-f0-9]{32})$/i);if(!m)return;
- $("seguirCodigo").value=m[1].toLowerCase();
- history.replaceState(null,"",location.pathname+location.search+"#seguimiento");
- $("seguimiento").scrollIntoView({block:"start"});
+ const visita=++seguimientoVisita, codigo=m[1].toLowerCase();
+ let cancelado=false;
+ const eventos=["pointerdown","touchstart","wheel","keydown"];
+ const cancelar=()=>{cancelado=true;limpiar();};
+ function limpiar(){eventos.forEach(n=>window.removeEventListener(n,cancelar));}
+ eventos.forEach(n=>window.addEventListener(n,cancelar,{passive:true}));
+ function alinear(){
+   if(cancelado||visita!==seguimientoVisita||location.hash.toLowerCase()!=="#seguimiento="+codigo)return;
+   actualizarOffset();
+   const top=window.scrollY+$("seguimiento").getBoundingClientRect().top-cabecera.getBoundingClientRect().height-12;
+   const raiz=document.documentElement, anterior=raiz.style.scrollBehavior;
+   raiz.style.scrollBehavior="auto";window.scrollTo(0,Math.max(0,top));raiz.style.scrollBehavior=anterior;
+ }
+ $("seguirCodigo").value=codigo;
+ requestAnimationFrame(()=>{alinear();requestAnimationFrame(alinear);});
+ if(document.readyState!=="complete")window.addEventListener("load",alinear,{once:true});
+ if(document.fonts)document.fonts.ready.then(alinear);
+ [150,400,900,1600].forEach(ms=>setTimeout(alinear,ms));
+ setTimeout(()=>{limpiar();cancelado=true;},2200);
  $("seguirForm").requestSubmit();
 }
- window.addEventListener("hashchange",abrirSeguimientoEnlace);
- abrirSeguimientoEnlace();
+window.addEventListener("hashchange",abrirSeguimientoEnlace);
+abrirSeguimientoEnlace();
 $("consultaForm").onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector("button"),m=$("consultaMsg");b.disabled=true;try{const j=await fetch(C.apiUrl,{method:"POST",body:JSON.stringify({accion:"consulta",...Object.fromEntries(new FormData(f))})}).then(r=>r.json());m.textContent=j.ok?"Consulta registrada. Te contactaremos.":j.error==="limite"?"Alcanzaste el límite de 10 consultas por número de teléfono en 24 horas. Intentá más tarde o contactanos por WhatsApp.":"No se pudo registrar. Reintentá o contactanos por WhatsApp.";if(j.ok)f.reset()}catch(e){m.textContent="Sin conexión. Reintentá."}finally{b.disabled=false}};
 let pr;const bi=$("instalar");
 addEventListener("beforeinstallprompt",e=>{e.preventDefault();pr=e;bi.style.display="inline-block"});
