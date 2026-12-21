@@ -208,12 +208,12 @@ async function ocupados(){
   const turno=++consulta, dia=fecha.value, ins=[...horas.querySelectorAll("input")];
   disponible=false;ins.forEach(i=>{i.disabled=true;i.checked=false});
   if(!dia)return;
-  if(dia<fecha.min||dia>fecha.max||C.diasSinServicio.includes(new Date(dia+"T12:00:00").getDay())){$("err").textContent="Elegí un día habilitado.";return}
+  if(dia<fecha.min||dia>fecha.max){$("err").textContent="Elegí un día habilitado.";return}
   $("err").textContent="Consultando horarios…";
   try{const j=C.apiUrl?await (await fetch(C.apiUrl+"?action=libres&fecha="+encodeURIComponent(dia))).json():{ok:true,ocupados:[]};
     if(turno!==consulta)return;
     if(!j.ok||!Array.isArray(j.ocupados))throw new Error();
-    ins.forEach(i=>i.disabled=j.ocupados.includes(i.value));
+    ins.forEach(i=>i.disabled=j.ocupados.includes(i.value)||(Array.isArray(j.horarios)&&!j.horarios.includes(i.value)));
     const libre=ins.find(i=>!i.disabled);if(libre)libre.checked=true;
     disponible=!!libre;$("err").textContent=libre?"":"No quedan horarios libres.";
   }catch(e){if(turno===consulta)$("err").textContent="No pudimos consultar horarios. Cambiá la fecha o reintentá."}
@@ -225,7 +225,7 @@ $("form").addEventListener("submit",async ev=>{
   ev.preventDefault();const v=id=>$(id).value.trim(),err=$("err");
   if(!v("servicio")||!v("fecha")||!v("direccion")||!v("nombre")||!v("tel")){err.textContent="Completá servicio, día, dirección, nombre y teléfono para enviar el pedido.";return}
   const d=new Date(v("fecha")+"T12:00:00");
-  if(C.diasSinServicio.includes(d.getDay())){err.textContent="Ese día no trabajamos. Elegí otro día.";return}
+  
   if(!disponible || v("fecha")<fecha.min || v("fecha")>fecha.max){err.textContent="Consultá un día y horario disponible.";return}
   if(!/^[+\d ()-]{7,25}$/.test(v("tel")) || v("tel").replace(/\D/g, "").length<7){err.textContent="Ingresá un teléfono válido.";return}
   const hr=document.querySelector('input[name="hora"]:checked');
