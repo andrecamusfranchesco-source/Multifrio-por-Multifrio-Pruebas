@@ -33,7 +33,7 @@ html[data-theme=dark] .f[aria-pressed=true]{color:#06151C}
 
 @media(max-width:360px){header .wrap{padding-inline:8px;gap:6px;flex-wrap:wrap;height:auto;min-height:56px}header nav{gap:8px}}
 [data-otro][hidden], #sharePdf[hidden] { display: none !important; }
-.cobroDialog img{max-width:100%;max-height:62vh;object-fit:contain}.cobroDialog .contenido{display:grid;gap:12px;min-width:0}.contenido input[type=file]{max-width:100%;min-width:0}.contenido label{min-width:0}.contenido .btn{margin:4px 0}.fotos{display:flex;flex-wrap:wrap;gap:6px}</style>
+.cobroDialog img{max-width:100%;max-height:62vh;object-fit:contain}.cobroDialog .contenido{display:grid;gap:12px;min-width:0}.contenido input[type=file]{max-width:100%;min-width:0}.contenido label{min-width:0}.contenido .btn{margin:4px 0}.fotos{display:flex;flex-wrap:wrap;gap:6px}.plan{overflow-wrap:anywhere}.plan .bar{gap:7px;margin:10px 0}.plan summary{cursor:pointer;padding:6px 0}.plan input,.plan select{min-width:0;max-width:100%}.plan h2{margin-top:14px}</style>
 <style>.stockLow{color:#b45309!important;font-weight:700}.stockZero{color:#dc2626!important;font-weight:700}.stockOk{font-weight:600}html[data-theme="dark"] .stockLow{color:#ffb454!important}html[data-theme="dark"] .stockZero{color:#ff7777!important}[data-manual]{border:1px solid #607da3;border-radius:10px;margin:8px 0;padding:10px}</style></head>
 <body>
 <div style="background:#f4c95d;color:#241b00;text-align:center;padding:7px;font:600 13px system-ui">ENTORNO DE PRUEBAS · No ingresar datos reales</div>
@@ -50,7 +50,7 @@ html[data-theme=dark] .f[aria-pressed=true]{color:#06151C}
 <script src="comun.js" defer></script>
 <script defer>
 addEventListener("DOMContentLoaded",()=>{
-const app=document.getElementById("app");let config={dias:[1,2,3,4,5,6],horarios:[],cierres:[]};let clave="",sesion="",datos=[],consultas=[],vista=location.hash==="#consultas"?"consultas":(sessionStorage.getItem("mfVista:"+location.pathname)||"pend"),tmr;
+const app=document.getElementById("app");let config={dias:[1,2,3,4,5,6],horarios:[],cierres:[]};let clave="",sesion="",datos=[],consultas=[],vista=location.hash==="#planes"?"planes":location.hash==="#consultas"?"consultas":(sessionStorage.getItem("mfVista:"+location.pathname)||"pend"),tmr;
 
 try{sesion=sessionStorage.getItem(("multifrioSesion:"+location.pathname))||""}catch(e){}
 const FIREBASE={apiKey:"AIzaSyCTVjymUYKWtbIeIf_zBdcYjiDsaiB4aC0",authDomain:"multifrio-9764d.firebaseapp.com",projectId:"multifrio-9764d",storageBucket:"multifrio-9764d.firebasestorage.app",messagingSenderId:"384074661063",appId:"1:384074661063:web:58698ed5efcefa896992e2"};
@@ -262,7 +262,7 @@ async function cargar(){
     if(j.error==="conexion")throw new Error("conexion");
     if(!j.ok)return cerrarLocal("Sesi\u00f3n vencida o clave incorrecta.");
     datos=j.turnos;consultas=j.consultas||[];config=j.config||config;document.getElementById("salir").hidden=false;pintar();
-    clearInterval(tmr);tmr=setInterval(()=>{if(!document.hidden&&!["config","inventario","trabajos","rendimientos"].includes(vista)&&!app.contains(document.activeElement)&&!document.querySelector("dialog[open]"))recargar()},60000);
+    clearInterval(tmr);tmr=setInterval(()=>{if(!document.hidden&&!["config","planes","ruta","inventario","trabajos","rendimientos"].includes(vista)&&!app.contains(document.activeElement)&&!document.querySelector("dialog[open]"))recargar()},60000);
   }catch(e){app.innerHTML='<div class="box"><p>No se pudo conectar con Gestión. Revisá tu conexión.</p><button class="btn btn-main" onclick="location.reload()">Reintentar</button></div>'}
 }
 async function recargar(){if(!sesion)return;const token=sesion;try{const j=await post({accion:"lista"});if(token!==sesion)return;if(j.ok){const cambio=JSON.stringify([datos,consultas,config])!==JSON.stringify([j.turnos,j.consultas||[],j.config||config]);datos=j.turnos;consultas=j.consultas||[];config=j.config||config;if(cambio){if(vista!=="inventario")lista()}}}catch(e){}}
@@ -368,12 +368,140 @@ function modalSeguimiento(id){const t=datos.find(x=>x.id===id);if(!t)return;cons
 async function panelInventario(){const el=document.getElementById("lista");if(!invCache)el.textContent="Cargando inventario…";const r=await cargarInv();if(vista!=="inventario"||!el.isConnected)return;if(!r.ok){el.textContent="No se pudo cargar: "+r.error;return;}el.innerHTML=`<h2>Inventario</h2><button class="btn btn-sec" id="refreshInv">Actualizar inventario</button><p class="m">${r.items.length} artículos · ${r.items.filter(x=>x.stock<=x.minimo).length} con stock bajo</p><form class="t" id="altaInv"><h3>Nuevo artículo</h3><label>Nombre<input name="nombre" required maxlength="100"></label><label>Unidad<select name="unidad"><option>unidad</option><option>metro</option><option>kg</option><option>litro</option></select></label><div class="fila"><label>Stock inicial<input name="cantidad" type="number" min="0" step="0.001" value="0" required></label><label>Stock mínimo<input name="minimo" type="number" min="0" step="0.001" value="0" required></label></div><label><span id="costoLabel">Costo por unidad (ARS)</span><input name="costo" type="text" inputmode="decimal" data-moneyfmt required></label><button class="btn btn-main">Agregar artículo</button><p role="status"></p></form><label>Buscar material<input id="buscarInv"></label><div id="articulosInv"></div><h3>Últimos movimientos</h3>${r.mov.map(m=>`<article class="t"><b>${esc(m.tipo)} · ${esc(m.nombre)}</b><p>${m.cantidad} · ${pesos(m.costo)} por ${esc(unidadCosto(r.items.find(x=>x.id===m.id)?.unidad))}</p><p>${esc(String(m.fecha).slice(0,10))} · ${esc(m.ref||"")}</p></article>`).join("")||"Sin movimientos"}`;el.querySelector("#refreshInv").onclick=()=>{invCache=null;panelInventario()};const f=el.querySelector("#altaInv");f.unidad.onchange=()=>f.querySelector("#costoLabel").textContent="Costo por "+unidadCosto(f.unidad.value)+" (ARS)";f.onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(f));for(const k of ["cantidad","minimo","costo"])d[k]=k==="costo"?leerMonto(d[k]):Number(d[k]);await guardarInv(f,{accion:"materialAlta",...d});};function pintarItems(){const q=el.querySelector("#buscarInv").value.toLowerCase();el.querySelector("#articulosInv").innerHTML=r.items.filter(x=>x.nombre.toLowerCase().includes(q)).map(x=>`<article class="t"><h3>${esc(x.nombre)}</h3><p>${x.stock} ${esc(x.unidad)} · mínimo ${x.minimo}</p><p class="${x.stock<=0?"stockZero":x.stock<=x.minimo?"stockLow":"stockOk"}">${x.stock<=0?"⛔ Sin stock":x.stock<=x.minimo?"⚠ Stock bajo":"Stock disponible"} · ${pesos(x.costo)} por ${esc(unidadCosto(x.unidad))}</p><button class="btn btn-sec" data-inv="${esc(x.id)}">Registrar entrada / salida</button> <button class="btn btn-sec stockZero" data-borrar="${esc(x.id)}">Eliminar</button></article>`).join("")||"Sin artículos";el.querySelectorAll('[data-borrar]').forEach(b=>b.onclick=async()=>{if(el.dataset.eliminando)return;el.dataset.eliminando='1';const id=b.dataset.borrar,card=b.closest('article'),status=document.createElement('p');status.setAttribute('role','status');status.textContent='Eliminando artículo…';card.before(status);card.hidden=true;b.disabled=true;el.querySelectorAll('button').forEach(btn=>btn.disabled=true);let z;try{z=await post({accion:'materialEliminar',id})}catch(e){z={ok:false,error:'conexión'}}finally{delete el.dataset.eliminando}if(z.ok){invCache=z;if(vista==='inventario'&&el.isConnected)panelInventario()}else{if(vista==='inventario'&&el.isConnected){card.hidden=false;el.querySelectorAll('button').forEach(btn=>btn.disabled=false);status.textContent='No se pudo confirmar la eliminación: '+(z.error||'error')+'. Actualizá el inventario antes de reintentar.';}invCache=null;}});el.querySelectorAll("[data-inv]").forEach(b=>b.onclick=()=>modalInv(r.items.find(x=>x.id===b.dataset.inv)));}el.querySelector("#buscarInv").oninput=pintarItems;pintarItems();}
 async function guardarInv(f,d,dialog){const b=f.querySelector("button:not([type])"),m=f.querySelector("[role=status]");b.disabled=true;const r=await post(d);if(r.ok){if(dialog)dialog.close();invCache=r.items?r:null;panelInventario();}else{m.textContent="No se pudo guardar: "+r.error;b.disabled=false;}}
 function modalInv(x){const d=document.createElement("dialog");d.className="cobroDialog";d.innerHTML=`<form><h2>${esc(x.nombre)}</h2><label>Movimiento<select name="tipo"><option>Entrada</option><option>Salida</option></select></label><label>Cantidad<input name="cantidad" type="number" min="0.001" step="0.001" required></label><label>Costo por ${esc(unidadCosto(x.unidad))} de entrada<input name="costo" type="text" inputmode="decimal" data-moneyfmt required value="${x.costo.toLocaleString("es-AR",{maximumFractionDigits:2})}"></label><label>Referencia / motivo<input name="ref" maxlength="200"></label><p role="status"></p><button type="button" class="btn btn-sec">Cancelar</button><button class="btn btn-main">Guardar</button></form>`;document.body.append(d);const f=d.querySelector("form");f.querySelector("[type=button]").onclick=()=>d.close();d.onclose=()=>d.remove();f.onsubmit=e=>{e.preventDefault();const a=Object.fromEntries(new FormData(f));guardarInv(f,{accion:"materialMovimiento",id:x.id,...a,cantidad:Number(a.cantidad),costo:leerMonto(a.costo)},d);};d.showModal();}
+let diaRuta="",filtroPlan="";
+function fechaCorta(f){return f.split("-").reverse().join("/")}
+function sumarMeses(f,n){
+ const d=new Date(f+"T12:00:00Z"),dia=d.getUTCDate();
+ d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()+n+1,0);
+ d.setUTCDate(Math.min(dia,d.getUTCDate()));return d.toISOString().slice(0,10);
+}
+const visitas=f=>datos.filter(t=>t.fecha===f&&t.estado==="Confirmado"&&t.servicio!=="Horario bloqueado"&&t.origen!=="Externo").sort((a,b)=>parseInt(a.horario)-parseInt(b.horario)||a.horario.localeCompare(b.horario));
+function enlacePlan(url,texto){
+ return '<a class="btn btn-sec" target="_blank" rel="noreferrer" href="'+esc(url)+'">'+esc(texto)+'</a>';
+}
+function mensajePlan(t,texto){
+ return t.telefono?enlacePlan("https://wa.me/"+numWa(t.telefono)+"?text="+encodeURIComponent("¡Hola, "+t.nombre+"! Somos de Multifrío. "+texto),"WhatsApp"):"";
+}
+function mapaPlan(paradas){
+ const url=new URL("https://www.google.com/maps/dir/");
+ url.searchParams.set("api","1");url.searchParams.set("travelmode","driving");
+ const direcciones=paradas.map(t=>t.direccion.trim()+", Santa Fe, Argentina");
+ url.searchParams.set("destination",direcciones.pop());
+ if(direcciones.length)url.searchParams.set("waypoints",direcciones.join("|"));
+ return url.href;
+}
+async function panelPlan(){
+ const lista=document.getElementById("lista"),el=document.createElement("section");
+ lista.replaceChildren(el);el.className="plan";el.textContent="Cargando planificación…";
+ const r=await post({accion:"planes"});
+ if(!el.isConnected)return;
+ if(!r.ok){el.textContent="No se pudo cargar la planificación. Volvé a intentarlo.";return}
+ const hoy=HOY(),planes=r.planes;
+ async function guardar(obj,b){
+   b.disabled=true;
+   const res=await post(obj);
+   if(!el.isConnected)return;
+   if(!res.ok){b.disabled=false;alert("No se pudo guardar: "+res.error+". Actualizá antes de reintentar.");return}
+   Object.assign(r,res);Object.assign(planes,res.planes);pintarPlan();
+   const aviso=document.createElement("p");aviso.className="good";aviso.setAttribute("role","status");
+   aviso.textContent=obj.accion==="recorrido"?"Orden guardado. Los horarios se mantienen.":obj.accion==="avisosDiarios"?"Configuración guardada.":"Mantenimiento actualizado.";
+   el.prepend(aviso);aviso.scrollIntoView({block:"nearest"});
+ }
+ function pintarPlan(){
+   if(vista==="ruta"){
+     diaRuta=diaRuta||hoy;
+     const ruta=planes["r:"+diaRuta],orden=ruta?.ids||[];
+     const filas=visitas(diaRuta);
+     const indice=t=>orden.includes(t.id)?orden.indexOf(t.id):Infinity;
+     filas.sort((a,b)=>indice(a)-indice(b));
+     el.innerHTML='<h2>Recorridos</h2><div class="bar"><label>Fecha de visita<input id="diaRuta" type="date"></label><button class="btn btn-sec" id="hoyRuta">Hoy</button></div><p>Solo visitas confirmadas. Ordenalas sin cambiar los horarios acordados. Revisá la localidad de cada dirección antes de salir.</p><div id="paradas"></div>';
+     const dia=el.querySelector("#diaRuta");dia.value=diaRuta;
+     dia.onchange=()=>{if(dia.value){diaRuta=dia.value;pintarPlan()}};
+     el.querySelector("#hoyRuta").onclick=()=>{diaRuta=hoy;pintarPlan()};
+     function dibujar(){
+       const box=el.querySelector("#paradas");
+       if(!filas.length){box.textContent="No hay visitas confirmadas para este día.";return}
+       const completa=filas.every(t=>t.direccion.trim());
+       box.innerHTML='<div class="bar"><button id="guardarRuta" class="btn btn-main">Guardar orden</button><button id="ordenHora" class="btn btn-sec">Ordenar por horario</button></div><p role="status">'+filas.length+' visitas</p><div class="bar"></div>';
+       const links=box.querySelectorAll(".bar")[1];
+       if(completa){
+         for(let i=0;i<filas.length;i+=4){
+           const url=mapaPlan(filas.slice(i,i+4));
+           if(url.length<=2048)links.insertAdjacentHTML("beforeend",enlacePlan(url,filas.length>4?"Maps · tramo "+(1+i/4):"Abrir recorrido en Maps"));
+         }
+       }else links.textContent="Faltan direcciones para abrir el recorrido completo.";
+       box.querySelector("#guardarRuta").onclick=e=>guardar({accion:"recorrido",fecha:diaRuta,ids:filas.map(t=>t.id),version:ruta?.version||""},e.currentTarget);
+       box.querySelector("#ordenHora").onclick=()=>{filas.splice(0,filas.length,...visitas(diaRuta));dibujar()};
+       filas.forEach((t,i)=>{
+         const card=document.createElement("article");card.className="t";
+         card.innerHTML='<h3>'+(i+1)+'. '+esc(t.nombre)+' · '+esc(t.horario)+'</h3><p>'+esc(t.servicio)+'</p><p>'+esc(t.direccion||"Sin dirección")+'</p><div class="bar">'+(t.direccion.trim()?enlacePlan(mapaPlan([t]),"Cómo llegar"):"")+mensajePlan(t,"Te recordamos la visita del "+fechaCorta(diaRuta)+" de "+t.horario+". ¿Nos confirmás que vas a estar?")+'</div>';
+         for(const [delta,label] of [[-1,"Subir"],[1,"Bajar"]]){
+           const j=i+delta;if(!filas[j])continue;
+           const b=document.createElement("button");b.className="btn btn-sec";b.textContent=label;
+           b.onclick=()=>{[filas[i],filas[j]]=[filas[j],filas[i]];dibujar();box.querySelector("p").textContent="Orden modificado. Guardá los cambios.";el.querySelector(".good")?.remove()};card.querySelector(".bar").append(b);
+         }
+         box.append(card);
+       });
+     }
+     dibujar();return;
+   }
+   const manana=new Date(Date.parse(hoy+"T12:00:00Z")+86400000).toISOString().slice(0,10);
+   const trabajos=datos.filter(t=>t.estado==="Terminado"&&t.servicio!=="Horario bloqueado");
+   const plan=t=>planes["m:"+t.id]||{};
+   trabajos.sort((a,b)=>(plan(a).fecha||"z").localeCompare(plan(b).fecha||"z")||b.fecha.localeCompare(a.fecha));
+   el.innerHTML='<h2>Recordatorios</h2><article class="t"><h3>Resumen diario · '+(r.activo?"Activo":"Inactivo")+'</h3><p>Entre las 7 y las 8 de Argentina, Gestión avisa a los equipos registrados si hay visitas para hoy o mañana, o mantenimientos pendientes hasta mañana. Los mensajes a clientes se envían manualmente.</p><div class="bar" id="avisosPlan"></div></article><h2>Mantenimiento preventivo</h2><p>'+trabajos.filter(t=>plan(t).fecha&&plan(t).fecha<=manana).length+' pendientes hasta mañana. Elegí un trabajo para programar un aviso interno.</p><label>Buscar cliente, equipo o servicio<input type="search" id="filtroPlan"></label><div id="preventivos"></div>';
+   const bar=el.querySelector("#avisosPlan");
+   if(r.titular){
+     const b=document.createElement("button");b.className="btn btn-main";b.textContent=r.activo?"Desactivar resumen":"Activar resumen";
+     b.onclick=()=>guardar({accion:"avisosDiarios",activo:!r.activo},b);bar.append(b);
+   }
+   for(const f of [hoy,manana]){
+     const b=document.createElement("button");b.className="btn btn-sec";b.textContent=(f===hoy?"Hoy":"Mañana")+" · "+visitas(f).length+" visitas";
+     b.onclick=()=>{diaRuta=f;document.querySelector('[data-v="ruta"]').click()};bar.append(b);
+   }
+   const q=el.querySelector("#filtroPlan");q.value=filtroPlan;
+   function buscar(){
+     filtroPlan=q.value;
+     const box=el.querySelector("#preventivos");box.replaceChildren();
+     const matches=trabajos.filter(t=>[t.nombre,t.equipo,t.servicio,t.telefono].join(" ").toLowerCase().includes(q.value.trim().toLowerCase()));
+     if(!matches.length)box.textContent="No hay trabajos terminados que coincidan.";
+     let limite=0;
+     function mas(){
+       for(const t of matches.slice(limite,limite+20)){
+         const m=plan(t),card=document.createElement("details");card.className="t";
+         const estado=!m.fecha?"Sin programar":m.fecha<hoy?"Vencido · "+fechaCorta(m.fecha):m.fecha===hoy?"Hoy":fechaCorta(m.fecha);
+         card.innerHTML='<summary><b>'+esc(t.nombre)+'</b> · '+esc(estado)+'<br>'+esc(t.servicio)+' · '+esc(t.equipo||"")+' · '+esc(fechaCorta(t.fecha))+'</summary><label>Próximo mantenimiento<input type="date"></label><label>Al completar<select><option value="0">Finalizar aviso</option>'+[1,3,6,12].map(n=>'<option value="'+n+'">Repetir en '+n+(n===1?" mes":" meses")+'</option>').join("")+'</select></label><div class="bar"></div>';
+         const fecha=card.querySelector("input"),meses=card.querySelector("select"),actions=card.querySelector(".bar");
+         fecha.value=m.fecha||sumarMeses(hoy,6);meses.value=m.meses??0;
+         function accionPlan(label,calc){
+           const b=document.createElement("button");b.className="btn btn-sec";b.textContent=label;
+           b.onclick=()=>{const valor=calc();if(valor!==null)guardar({accion:"mantenimiento",id:t.id,fecha:valor,meses:Number(meses.value),version:m.version||""},b)};actions.append(b);
+         }
+         accionPlan("Guardar fecha",()=>fecha.value||null);
+         if(m.fecha){
+           accionPlan("Marcar realizado",()=>meses.value==="0"?"":sumarMeses(hoy,Number(meses.value)));
+           accionPlan("Quitar aviso",()=>confirm("¿Quitar este recordatorio?")?"":null);
+           actions.insertAdjacentHTML("beforeend",mensajePlan(t,"Te escribimos por el mantenimiento preventivo previsto para el "+fechaCorta(m.fecha)+". ¿Querés que coordinemos una visita?"));
+         }
+         box.append(card);
+       }
+       limite+=20;
+       if(limite<matches.length){const b=document.createElement("button");b.textContent="Mostrar más";b.className="btn btn-sec";b.onclick=()=>{b.remove();mas()};box.append(b)}
+     }
+     mas();
+   }
+   q.oninput=buscar;buscar();
+ }
+ pintarPlan();
+}
+
 function lista(){
-  const h=HOY(),vs=[["seguimiento","Seguimiento"],["config","Horarios"],["hoy","Hoy"],["prox","Próximos"],["pend","Pendientes"],["todos","Todos"],["consultas","Consultas"],["historial","Clientes"],["trabajos","Historial de trabajos"],["rendimientos","Rendimientos"],["inventario","Inventario"]];
+  const h=HOY(),vs=[["planes","Recordatorios"],["ruta","Recorridos"],["seguimiento","Seguimiento"],["config","Horarios"],["hoy","Hoy"],["prox","Próximos"],["pend","Pendientes"],["todos","Todos"],["consultas","Consultas"],["historial","Clientes"],["trabajos","Historial de trabajos"],["rendimientos","Rendimientos"],["inventario","Inventario"]];
   document.getElementById("bar").innerHTML=vs.map(v=>'<button class="f" data-v="'+v[0]+'" aria-pressed="'+(v[0]===vista)+'">'+v[1]+'</button>').join("");
   document.querySelectorAll(".f").forEach(b=>b.onclick=()=>{vista=b.dataset.v;try{sessionStorage.setItem("mfVista:"+location.pathname,vista)}catch(e){}lista()});
   const mes=h.slice(0,7), terminados=datos.filter(t=>t.estado==="Terminado"&&(t.cobradoFecha||"").startsWith(mes));
   document.getElementById("resumen").textContent=`Pendientes: ${datos.filter(t=>t.estado==="Pendiente").length} · Consultas nuevas: ${consultas.filter(t=>t.estado==="Nueva").length} · Trabajos del mes: ${terminados.length} · Ingresos de hoy: $${terminados.filter(t=>t.cobradoFecha===h).reduce((a,t)=>a+(Number(t.importe)||0),0).toLocaleString("es-AR")}`;
+  if(vista==="planes"||vista==="ruta"){panelPlan();return;}
   if(vista==="inventario"){panelInventario();return;}
   if(vista==="config"){panelConfig();return;}
   if(vista==="trabajos"||vista==="rendimientos"){panelEconomico();return;}
@@ -404,6 +532,7 @@ function lista(){
     if(r.ok){datos.find(t=>t.id===b.dataset.i).estado=b.dataset.e;lista()}else {b.disabled=false;b.textContent="Reintentar";alert("No se pudo actualizar el turno. Reintentá.")}});
 }
 function cerrarLocal(mensaje,bloqueo=false){
+  filtroPlan="";diaRuta="";
   clearTimeout(relojBloqueo);if(!bloqueo)borrarAcceso();
   quitarAviso?.();quitarAviso=null;
   sesion="";clave="";datos=[];consultas=[];config={dias:[],horarios:[],cierres:[]};
