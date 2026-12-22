@@ -95,15 +95,22 @@ async function recargar(){if(!sesion)return;const token=sesion;try{const j=await
 
 async function accion(o){const r=await post({...o,clave});if(r.ok)await recargar();else alert("No se pudo guardar: "+r.error)}
 function pintar(){
-  app.innerHTML='<p id="pushStatus" role="status" hidden></p><button class="btn btn-main" id="manual">+ Nuevo turno</button><p id="resumen" class="t"></p><div class="bar" id="bar"></div><div id="lista"></div><details style="margin-top:24px"><summary>Bloquear un horario</summary><form id="bf" class="box" style="margin-top:10px"><div class="fila"><label>Día<input type="date" id="bd" required></label><label>Franja<select id="bh"></select></label></div><p class="err" id="be"></p><button class="btn btn-sec">Bloquear</button></form></details>';
+  app.innerHTML='<details><summary>Avisos en este dispositivo</summary><button type="button" id="testPush" class="btn btn-sec">Probar notificaciones</button><p id="pushStatus" role="status" hidden></p></details><button class="btn btn-main" id="manual">+ Nuevo turno</button><p id="resumen" class="t"></p><div class="bar" id="bar"></div><div id="lista"></div><details style="margin-top:24px"><summary>Bloquear un horario</summary><form id="bf" class="box" style="margin-top:10px"><div class="fila"><label>Día<input type="date" id="bd" required></label><label>Franja<select id="bh"></select></label></div><p class="err" id="be"></p><button class="btn btn-sec">Bloquear</button></form></details>';
   document.getElementById("bh").innerHTML=CONFIG.horarios.map(h=>"<option>"+h+"</option>").join("");
   document.getElementById("bf").onsubmit=async e=>{e.preventDefault();const b=e.currentTarget.querySelector("button");b.disabled=true;b.textContent="Bloqueando…";const r=await post({accion:"bloquear",clave,fecha:document.getElementById("bd").value,horario:document.getElementById("bh").value});
     if(!b.isConnected)return;document.getElementById("be").className=r.ok?"err good":"err";document.getElementById("be").textContent=r.ok?"✓ Horario bloqueado correctamente.":(r.error==="ocupado"?"Ya hay un turno en ese horario.":"No se pudo bloquear.");b.disabled=false;b.textContent="Bloquear";if(r.ok)recargar()};
   document.getElementById("manual").onclick=()=>modalTurno();
-  if("Notification" in window){if(Notification.permission==="granted")configPush(true);else if(Notification.permission==="default")app.addEventListener("click",()=>configPush(true),{once:true});}
+  document.getElementById("testPush").onclick=async e=>{
+    const b=e.currentTarget;
+    b.disabled=true;
+    try{await configPush(true,true)}finally{b.disabled=false}
+  };
+  if("Notification" in window&&Notification.permission==="granted")configPush(true);
   lista();
 }
-async function configPush(on){
+let quitarAviso;
+async function configPush(on,prueba=false){
+ const actual=sesion;
  const status=document.getElementById("pushStatus");
  try{
  if(!("Notification" in window)||!("serviceWorker" in navigator))throw Error("Dispositivo no compatible");
@@ -115,9 +122,16 @@ async function configPush(on){
  const reg=await navigator.serviceWorker.register("sw.js");await navigator.serviceWorker.ready;
  const token=on?await getToken(m,{vapidKey:VAPID,serviceWorkerRegistration:reg}):localStorage.getItem(("multifrioPushToken:"+location.pathname));
  if(!token)throw Error("No hay dispositivo registrado");
+ if(!actual||actual!==sesion)return;
  const r=await post({accion:on?"pushRegistrar":"pushQuitar",token});if(!r.ok)throw Error("No se pudo guardar el dispositivo");
- if(on){localStorage.setItem(("multifrioPushToken:"+location.pathname),token);status.textContent="Notificaciones activadas.";onMessage(m,p=>{reg.showNotification(p.data.title,{body:p.data.body,icon:"icon-192.png",data:{vista:p.data.vista}});recargar()});}
+ if(on){localStorage.setItem(("multifrioPushToken:"+location.pathname),token);status.textContent="Notificaciones activadas.";quitarAviso?.();quitarAviso=onMessage(m,p=>{reg.showNotification(p.data.title,{body:p.data.body,icon:"icon-192.png",data:{vista:p.data.vista}});recargar()});}
  else{await deleteToken(m);localStorage.removeItem(("multifrioPushToken:"+location.pathname));status.textContent="Notificaciones desactivadas.";}
+ if(prueba&&actual===sesion){
+   status.hidden=false;
+   status.textContent="Enviando prueba...";
+   const resultado=await post({accion:"pushPrueba",token});
+   status.textContent=resultado.ok?"Firebase acept\u00f3 el aviso. Revis\u00e1 las notificaciones del dispositivo.":"No se pudo enviar la prueba: "+resultado.error;
+ }
  }catch(e){status.hidden=false;status.textContent="Avisos: "+e.message;}
 }
 const pesos=n=>Number(n||0).toLocaleString("es-AR",{style:"currency",currency:"ARS"});
@@ -215,6 +229,7 @@ function lista(){
     if(r.ok){datos.find(t=>t.id===b.dataset.i).estado=b.dataset.e;lista()}else {b.disabled=false;b.textContent="Reintentar";alert("No se pudo actualizar el turno. Reintentá.")}});
 }
 function cerrarLocal(mensaje){
+  quitarAviso?.();quitarAviso=null;
   sesion="";clave="";datos=[];consultas=[];config={dias:[],horarios:[],cierres:[]};
   invCache=null;invPending=null;invFetched=0;
   try{sessionStorage.removeItem("multifrioSesion:"+location.pathname)}catch(_){}
