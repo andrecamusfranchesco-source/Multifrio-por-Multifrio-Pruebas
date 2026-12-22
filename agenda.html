@@ -32,7 +32,7 @@ html[data-theme=dark] .f[aria-pressed=true]{color:#06151C}
 
 @media(max-width:360px){header .wrap{padding-inline:8px;gap:6px;flex-wrap:wrap;height:auto;min-height:56px}header nav{gap:8px}}
 [data-otro][hidden], #sharePdf[hidden] { display: none !important; }
-</style>
+.cobroDialog img{max-width:100%;max-height:62vh;object-fit:contain}.cobroDialog .contenido{display:grid;gap:12px;min-width:0}.contenido input[type=file]{max-width:100%;min-width:0}.contenido label{min-width:0}.contenido .btn{margin:4px 0}.fotos{display:flex;flex-wrap:wrap;gap:6px}</style>
 <style>.stockLow{color:#b45309!important;font-weight:700}.stockZero{color:#dc2626!important;font-weight:700}.stockOk{font-weight:600}html[data-theme="dark"] .stockLow{color:#ffb454!important}html[data-theme="dark"] .stockZero{color:#ff7777!important}[data-manual]{border:1px solid #607da3;border-radius:10px;margin:8px 0;padding:10px}</style></head>
 <body>
 <div style="background:#f4c95d;color:#241b00;text-align:center;padding:7px;font:600 13px system-ui">ENTORNO DE PRUEBAS · No ingresar datos reales</div>
@@ -73,9 +73,145 @@ async function post(o){
   return r;
 }
 
+let relojBloqueo;
+function renovarBloqueo(){
+ clearTimeout(relojBloqueo);
+ if(sesion&&sessionStorage.getItem(llaveLocal)){
+  relojBloqueo=setTimeout(()=>cerrarLocal("Bloqueada por inactividad.",true),300000);
+ }
+}
+for(const tipo of ["pointerdown","keydown","input"])document.addEventListener(tipo,renovarBloqueo,{passive:true});
+const llaveLocal="mf5:"+location.pathname;
+const aleatorio=n=>crypto.getRandomValues(new Uint8Array(n));
+async function llavePRF(id,sal){
+ const cred=await navigator.credentials.get({publicKey:{challenge:aleatorio(32),allowCredentials:[{id:new Uint8Array(id),type:"public-key"}],userVerification:"required",extensions:{prf:{eval:{first:new Uint8Array(sal)}}}}});
+ const secret=cred.getClientExtensionResults().prf?.results?.first;
+ if(!secret)throw Error();
+ return crypto.subtle.importKey("raw",secret,"AES-GCM",false,["encrypt","decrypt"]);
+}
+async function proteger(){
+ const actual=sesion;
+ const cred=await navigator.credentials.create({publicKey:{challenge:aleatorio(32),rp:{name:"Multifrío PRUEBAS"},user:{id:aleatorio(32),name:"Agenda "+location.pathname,displayName:"Agenda Multifrío"},pubKeyCredParams:[{type:"public-key",alg:-7},{type:"public-key",alg:-257}],authenticatorSelection:{authenticatorAttachment:"platform",userVerification:"required"},extensions:{prf:{}}}});
+ if(!cred.getClientExtensionResults().prf?.enabled)throw Error();
+ const id=[...new Uint8Array(cred.rawId)],sal=[...aleatorio(32)],iv=aleatorio(12);
+ const key=await llavePRF(id,sal);
+ const data=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,new TextEncoder().encode(actual));
+ if(actual!==sesion)return;
+ sessionStorage.setItem(llaveLocal,JSON.stringify({id,sal,iv:[...iv],data:[...new Uint8Array(data)]}));
+ sessionStorage.removeItem("multifrioSesion:"+location.pathname);
+ cerrarLocal("Agenda bloqueada.",true);
+}
+function desbloqueo(){
+ if(!sessionStorage.getItem(llaveLocal))return;
+ const b=document.createElement("button");
+ b.type="button";b.className="btn btn-main";b.textContent="Desbloquear con el dispositivo";
+ document.querySelector("#lf h2").after(b);
+ b.onclick=async()=>{
+  b.disabled=true;
+  try{
+   const {id,sal,iv,data}=JSON.parse(sessionStorage.getItem(llaveLocal));
+   const key=await llavePRF(id,sal);
+   const plano=await crypto.subtle.decrypt({name:"AES-GCM",iv:new Uint8Array(iv)},key,new Uint8Array(data));
+   if(!b.isConnected)return;
+   sesion=new TextDecoder().decode(plano);renovarBloqueo();cargar();
+  }catch{b.disabled=false;if(b.isConnected)document.querySelector("#le").textContent="No se pudo desbloquear. Usá tu clave."}
+ };
+}
+function ventana(titulo){
+ const d=document.createElement("dialog");d.className="cobroDialog";
+ d.innerHTML='<button type="button" class="btn btn-sec" style="float:right">Cerrar</button><h2></h2><p role="status"></p><div class="contenido"></div>';
+ d.querySelector("button").onclick=()=>d.close();d.querySelector("h2").textContent=titulo;
+ d.onclose=()=>d.remove();document.body.append(d);d.showModal();return d;
+}
+function boton(el,texto,fn){
+ const b=document.createElement("button");b.type="button";b.className="btn btn-sec";b.textContent=texto;el.append(b);
+ b.onclick=async()=>{b.disabled=true;try{await fn()}catch{el.closest("dialog").querySelector("[role=status]").textContent="No se pudo completar la operación."}finally{b.disabled=false}};
+}
+async function seguridad(){
+ const d=ventana("Mi acceso"),el=d.querySelector(".contenido"),msg=d.querySelector("p");
+ msg.textContent="Consultando sesiones…";
+ const r=await post({accion:"equipos"});
+ if(!r.ok){msg.textContent="No se pudieron consultar las sesiones.";return}
+ msg.textContent=(r.perfil==="Titular"?"Titular":"Técnico")+" · Sesiones de hasta 6 horas";
+ el.innerHTML="<p>Protegé esta sesión en esta pestaña con huella, rostro o PIN. Se bloquea al recargar o tras 5 minutos sin actividad. Para terminarla, elegí Salir.</p>";
+ boton(el,"Bloquear con el dispositivo",async()=>{
+  try{if(sessionStorage.getItem(llaveLocal))cerrarLocal("Agenda bloqueada.",true);else await proteger()}
+  catch{msg.textContent="No se activó el bloqueo. Se necesita un dispositivo compatible con WebAuthn PRF. Podés seguir usando tu clave."}
+ });
+ const h=document.createElement("h3");h.textContent="Mis dispositivos";el.append(h);
+ for(const x of r.lista){
+  const row=document.createElement("p");
+  row.textContent=x.equipo+" · "+new Date(x.fin-21600000).toLocaleString("es-AR");el.append(row);
+  if(x.id===r.actual)row.append(" · Actual");
+  else boton(row,"Cerrar sesión",async()=>{if((await post({accion:"revocar",id:x.id})).ok)row.remove()});
+ }
+ if(r.perfil!=="Titular")return;
+ const box=document.createElement("section");el.append(box);
+ box.innerHTML='<h3>Segundo acceso · Técnico</h3><p>Permite ver y gestionar la agenda, cobros y fotos. Al cambiar la clave se cierran sus sesiones.</p><label>Confirmá tu clave de titular<input type="password" autocomplete="current-password"></label><output style="display:block;overflow-wrap:anywhere"></output>';
+ for(const [accion,label] of [["altaTecnico","Generar nueva clave"],["bajaTecnico","Desactivar acceso"]]){
+  boton(box,label,async()=>{
+   const input=box.querySelector("input"),out=box.querySelector("output");
+   if(!input.value||!confirm(label+" y cerrar las sesiones del técnico?"))return;
+   const confirmacion=input.value;input.value="";out.textContent="Guardando…";
+   const result=await post({accion,confirmacion});
+   out.textContent=result.ok?(result.clave?"Copiala ahora. Solo se muestra una vez: "+result.clave:"Acceso desactivado."):"No se pudo modificar el acceso. Revisá tu clave.";
+  });
+ }
+}
+async function comprimir(file){
+ const url=URL.createObjectURL(file),img=new Image();
+ try{
+  img.src=url;await img.decode();
+  const canvas=document.createElement("canvas"),factor=Math.min(1,1600/Math.max(img.width,img.height));
+  canvas.width=Math.max(1,Math.round(img.width*factor));canvas.height=Math.max(1,Math.round(img.height*factor));
+  canvas.getContext("2d").drawImage(img,0,0,canvas.width,canvas.height);
+  for(const q of [.82,.65,.48,.32]){
+   const jpg=canvas.toDataURL("image/jpeg",q).split(",")[1];
+   if(jpg&&jpg.length<=1400000)return jpg;
+  }
+  throw Error();
+ }finally{URL.revokeObjectURL(url)}
+}
+async function galeria(id){
+ const d=ventana("Fotos del trabajo"),el=d.querySelector(".contenido"),msg=d.querySelector("p");
+ el.innerHTML='<label>Etapa<select><option>Antes</option><option value="Despues">Después</option></select></label><label>Tomar foto<input type="file" accept="image/*" capture="environment"></label><label>Elegir de la galería<input type="file" accept="image/*"></label><img alt="Vista previa" hidden><div class="fotos"></div>';
+ const list=el.querySelector(".fotos"),img=el.querySelector("img");
+ let jpeg="",cambio=0;
+ const guardar=document.createElement("button");guardar.className="btn btn-main";guardar.textContent="Guardar foto privada";guardar.disabled=true;img.after(guardar);
+ const inputs=[...el.querySelectorAll("input")];
+ for(const input of inputs)input.onchange=async()=>{
+  const file=input.files[0];if(!file)return;
+  const n=++cambio;guardar.disabled=true;img.hidden=true;input.value="";msg.textContent="Comprimiendo…";
+  try{const data=await comprimir(file);if(n!==cambio)return;jpeg=data;img.src="data:image/jpeg;base64,"+jpeg;img.hidden=false;guardar.disabled=false;msg.textContent="Revisá la foto antes de guardarla."}
+  catch{msg.textContent="No se pudo leer la imagen. Probá con otra foto."}
+ };
+ function mostrar(r){
+  if(!r.ok){msg.textContent="No se pudo acceder a las fotos: "+r.error;return}
+  list.replaceChildren();msg.textContent=r.fotos.length+" de 12 fotos · Drive privado";
+  for(const etapa of ["Antes","Despues"]){
+   const nombres=r.fotos.filter(n=>n.startsWith(etapa+"-"));
+   nombres.forEach((nombre,i)=>boton(list,(etapa==="Antes"?"Antes":"Después")+" "+(i+1),async()=>{
+    const foto=await post({accion:"fotoLeer",id,nombre});
+    if(!foto.jpeg){msg.textContent="Foto no disponible.";return}
+    if(!d.isConnected)return;
+    const visor=ventana("Foto del trabajo"),full=document.createElement("img");
+    full.alt=etapa;full.src="data:image/jpeg;base64,"+foto.jpeg;visor.append(full);
+   }));
+  }
+ }
+ guardar.onclick=async()=>{
+  guardar.disabled=true;inputs.forEach(i=>i.disabled=true);msg.textContent="Guardando…";
+  const r=await post({accion:"fotoGuardar",id,etapa:el.querySelector("select").value,jpeg});
+  if(r.ok){jpeg="";img.hidden=true;img.removeAttribute("src")}else guardar.disabled=false;
+  inputs.forEach(i=>i.disabled=false);mostrar(r);
+ };
+ msg.textContent="Buscando fotos…";mostrar(await post({accion:"fotos",id}));
+}
+app.addEventListener("click",e=>{const b=e.target.closest("[data-fotos]");if(b)galeria(b.dataset.fotos)});
 function login(msg){
   clearInterval(tmr);
   app.innerHTML='<form class="box" id="lf"><h2>Entrar a la agenda</h2><label for="cl">Clave</label><div class="clave-fila"><input type="password" id="cl" name="password" autocomplete="current-password" required><button type="button" id="mostrarClave" class="clave-toggle" aria-controls="cl" aria-pressed="false">Mostrar</button></div><p class="err" id="le">'+(msg||"")+'</p><button class="btn btn-main">Entrar</button></form>';
+  desbloqueo();
   const campo=document.getElementById("cl"),toggle=document.getElementById("mostrarClave");
   toggle.onclick=()=>{const visible=campo.type==="password";campo.type=visible?"text":"password";toggle.textContent=visible?"Ocultar":"Mostrar";toggle.setAttribute("aria-pressed",String(visible));};
   document.getElementById("lf").onsubmit=e=>{e.preventDefault();clave=document.getElementById("cl").value;const b=e.currentTarget.querySelector("button.btn-main");b.disabled=true;b.textContent="Ingresando…";cargar()};
@@ -83,7 +219,7 @@ function login(msg){
 async function cargar(){
   if(!CONFIG.apiUrl){app.innerHTML='<div class="box"><h2>Falta conectar la agenda</h2><p>Seguí los pasos del archivo <b>Code.gs</b> y pegá la URL en <b>CONFIG.apiUrl</b> (archivo comun.js).</p></div>';return}
   if(!clave&&!sesion)return login();
-  if(!clave&&sesion)app.innerHTML='<div class="box" role="status">Recuperando sesión…</div>';try{let j;if(clave){const l=await post({accion:"login",clave});clave="";if(l.error==="conexion")throw Error("conexion");if(!l.ok)return login(l.error==="bloqueo_login"?"Demasiados intentos. Esperá 15 minutos.":"Clave incorrecta.");sesion=l.sesion;j=l;try{sessionStorage.setItem(("multifrioSesion:"+location.pathname),sesion)}catch(e){}}
+  if(!clave&&sesion)app.innerHTML='<div class="box" role="status">Recuperando sesión…</div>';try{let j;if(clave){const l=await post({accion:"login",clave,equipo:/Android/i.test(navigator.userAgent)?"Android":/iPhone|iPad|Macintosh/i.test(navigator.userAgent)?"Apple":"PC"});clave="";if(l.error==="conexion")throw Error("conexion");if(!l.ok)return login(l.error==="bloqueo_login"?"Demasiados intentos. Esperá 15 minutos.":"Clave incorrecta.");sesion=l.sesion;j=l;try{sessionStorage.removeItem(llaveLocal);sessionStorage.setItem(("multifrioSesion:"+location.pathname),sesion)}catch(e){}}
     j=j||await post({accion:"lista"});
     if(j.error==="conexion")throw new Error("conexion");
     if(!j.ok)return cerrarLocal("Sesi\u00f3n vencida o clave incorrecta.");
@@ -95,11 +231,12 @@ async function recargar(){if(!sesion)return;const token=sesion;try{const j=await
 
 async function accion(o){const r=await post({...o,clave});if(r.ok)await recargar();else alert("No se pudo guardar: "+r.error)}
 function pintar(){
-  app.innerHTML='<details><summary>Avisos en este dispositivo</summary><button type="button" id="testPush" class="btn btn-sec">Probar notificaciones</button><p id="pushStatus" role="status" hidden></p></details><button class="btn btn-main" id="manual">+ Nuevo turno</button><p id="resumen" class="t"></p><div class="bar" id="bar"></div><div id="lista"></div><details style="margin-top:24px"><summary>Bloquear un horario</summary><form id="bf" class="box" style="margin-top:10px"><div class="fila"><label>Día<input type="date" id="bd" required></label><label>Franja<select id="bh"></select></label></div><p class="err" id="be"></p><button class="btn btn-sec">Bloquear</button></form></details>';
+  app.innerHTML='<button id="miAcceso" class="btn btn-sec">Mi acceso</button><details><summary>Avisos en este dispositivo</summary><button type="button" id="testPush" class="btn btn-sec">Probar notificaciones</button><p id="pushStatus" role="status" hidden></p></details><button class="btn btn-main" id="manual">+ Nuevo turno</button><p id="resumen" class="t"></p><div class="bar" id="bar"></div><div id="lista"></div><details style="margin-top:24px"><summary>Bloquear un horario</summary><form id="bf" class="box" style="margin-top:10px"><div class="fila"><label>Día<input type="date" id="bd" required></label><label>Franja<select id="bh"></select></label></div><p class="err" id="be"></p><button class="btn btn-sec">Bloquear</button></form></details>';
   document.getElementById("bh").innerHTML=CONFIG.horarios.map(h=>"<option>"+h+"</option>").join("");
   document.getElementById("bf").onsubmit=async e=>{e.preventDefault();const b=e.currentTarget.querySelector("button");b.disabled=true;b.textContent="Bloqueando…";const r=await post({accion:"bloquear",clave,fecha:document.getElementById("bd").value,horario:document.getElementById("bh").value});
     if(!b.isConnected)return;document.getElementById("be").className=r.ok?"err good":"err";document.getElementById("be").textContent=r.ok?"✓ Horario bloqueado correctamente.":(r.error==="ocupado"?"Ya hay un turno en ese horario.":"No se pudo bloquear.");b.disabled=false;b.textContent="Bloquear";if(r.ok)recargar()};
   document.getElementById("manual").onclick=()=>modalTurno();
+  document.getElementById("miAcceso").onclick=seguridad;
   document.getElementById("testPush").onclick=async e=>{
     const b=e.currentTarget;
     b.disabled=true;
@@ -182,7 +319,7 @@ f.addEventListener('input',invalidarInforme);
 f.onsubmit=async e=>{e.preventDefault();invalidarInforme();const actual=revision;const msg=f.querySelector('[role=status]'),b=f.querySelector('button:not([type])');b.disabled=true;try{const precios=ms.map((m,i)=>leerMonto(f.elements['p'+i].value)),subtotal=ms.reduce((a,m,i)=>a+m.cantidad*precios[i],0);if(precios.some(n=>!Number.isFinite(n)||n<0)||subtotal>Number(t.importe)+.005)throw Error('Revisá los precios: los materiales no pueden superar el total.');if(ms.some(m=>!Number.isFinite(m.venta))){const r=await post({accion:'guardarPreciosInforme',id:t.id,precios});if(!r.ok)throw Error('No se pudieron guardar los precios: '+r.error);ms.forEach((m,i)=>m.venta=precios[i]);t.materiales=JSON.stringify(ms);}const jsPDF=await cargarPDF();if(actual!==revision||!d.isConnected)return;const pdf=new jsPDF();let y=20;function linea(txt,size=11){pdf.setFontSize(size);for(const l of pdf.splitTextToSize(String(txt),170)){if(y>275){pdf.addPage();y=20}pdf.text(l,20,y);y+=size*.48+2}}pdf.setTextColor(25,70,125);linea('MULTIFRÍO',24);linea('Informe de servicio técnico',16);pdf.setTextColor(30);linea('Referencia: '+t.id);linea('Cliente: '+t.nombre);linea('Fecha: '+(t.cobradoFecha||t.fecha)+' | '+t.horario);linea('Servicio: '+t.servicio);linea('Equipo: '+(t.equipo||'No indicado'));linea('Detalle: '+f.detalle.value);linea('Materiales',14);ms.forEach((m,i)=>linea(`${m.nombre} | ${m.cantidad} ${m.unidad||''} x ${pesos(precios[i])} = ${pesos(m.cantidad*precios[i])}`));linea('Materiales: '+pesos(subtotal));linea('Mano de obra: '+pesos(Number(t.importe)-subtotal));linea('TOTAL ABONADO: '+pesos(t.importe),16);linea('Pago: '+(t.cobradoPago||t.pago));linea('Informe de servicio. No sustituye factura fiscal.');file=new File([pdf.output('blob')],'Multifrio-'+t.id+'.pdf',{type:'application/pdf'});share.hidden=false;msg.textContent='PDF preparado. Tocá Compartir PDF.';}catch(err){msg.textContent=err.message}finally{b.disabled=false}};share.onclick=async()=>{if(!file)return;try{if(navigator.canShare?.({files:[file]})){await navigator.share({files:[file],title:'Informe Multifrío'});return}}catch(e){if(e.name==='AbortError')return}const url=URL.createObjectURL(file),a=document.createElement('a');a.href=url;a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)};d.showModal()}
 
 function ordenMovimiento(t){return t.movimientoFecha||t.seguimientoFecha||t.cobradoFecha||t.creado||t.fecha||"";}
-function panelEconomico(){const el=document.getElementById("lista"),h=HOY(),todos=datos.filter(t=>t.estado==="Terminado"&&t.servicio!=="Horario bloqueado"),cobrados=todos.filter(t=>t.cobradoFecha),sum=a=>a.reduce((n,t)=>n+Number(t.importe||0),0);const pref=periodo==="dia"?fechaFiltro:periodo==="mes"?fechaFiltro.slice(0,7):fechaFiltro.slice(0,4);const seleccion=cobrados.filter(t=>t.cobradoFecha.startsWith(pref));const historial=vista==="trabajos";const filas=(historial?todos:seleccion).slice().reverse().filter(t=>[t.nombre,t.servicio,t.equipo].join(" ").toLowerCase().includes(busqueda.toLowerCase())).sort((a,b)=>ordenMovimiento(b).localeCompare(ordenMovimiento(a))||0);el.innerHTML=`<h2>${historial?"Historial de trabajos":"Rendimientos económicos"}</h2><p class="m">Movimientos más recientes primero</p><div class="economiaGrid">${[["Hoy",sum(cobrados.filter(t=>t.cobradoFecha===h))],["Este mes",sum(cobrados.filter(t=>t.cobradoFecha.startsWith(h.slice(0,7))))],["Este año",sum(cobrados.filter(t=>t.cobradoFecha.startsWith(h.slice(0,4))))]].map(([k,n])=>`<div class="t"><span class="m">${k}</span><h2>${pesos(n)}</h2></div>`).join("")}</div>${historial?"":`<button class="btn btn-main" id="externo">+ Registrar cobro externo</button><div class="t"><div class="fila"><label>Período<select id="periodo"><option value="dia">Diario</option><option value="mes">Mensual</option><option value="anio">Anual</option></select></label><label>Fecha de referencia<input id="fechaEco" type="date" value="${esc(fechaFiltro)}"></label></div><h2>${pesos(sum(seleccion))}</h2><p>${seleccion.length} trabajos cobrados</p>${["Efectivo","Transferencia"].map(p=>{const n=sum(seleccion.filter(t=>t.cobradoPago===p));return `<p>${p} · ${pesos(n)}</p><progress max="${sum(seleccion)||1}" value="${n}"></progress>`}).join("")}</div>`}<label>Buscar cliente o servicio<input id="buscarEco" value="${esc(busqueda)}"></label><div id="filasEco">${filas.map(t=>`<article class="t"><span class="est">${t.origen==="Externo"?"COBRO EXTERNO":t.cobradoFecha?"COBRADO":"SIN FECHA DE COBRO"}</span><h3>${esc(t.nombre)} · ${esc(t.servicio)}</h3><p>${esc(t.equipo||"")} · ${esc(t.cobradoFecha||t.fecha)}</p><p>${t.importe!==""?pesos(t.importe):"Sin importe"} · ${esc(t.cobradoPago||t.pago||"")}</p><p>${esc(t.observaciones||"")}</p>${t.costoMateriales!==""&&t.costoMateriales!=null?`<p>Materiales: ${pesos(t.costoMateriales)} · Margen bruto: ${pesos(Number(t.importe)-Number(t.costoMateriales))}</p>`:'<p class="m">Costo de materiales no registrado</p>'}<button class="btn btn-sec" data-informe="${esc(t.id)}">Informe de servicio</button></article>`).join("")||"<p>No hay trabajos para mostrar.</p>"}</div>`;el.querySelector("#externo")?.addEventListener("click",modalExterno);el.querySelectorAll("[data-informe]").forEach(b=>b.onclick=()=>informe(datos.find(t=>t.id===b.dataset.informe)));const pe=document.getElementById("periodo");if(pe){pe.value=periodo;pe.onchange=()=>{periodo=pe.value;panelEconomico()};document.getElementById("fechaEco").onchange=e=>{if(e.target.value){fechaFiltro=e.target.value;panelEconomico()}}}document.getElementById("buscarEco").oninput=e=>{busqueda=e.target.value;const pos=e.target.selectionStart;panelEconomico();const b=document.getElementById("buscarEco");b.focus();b.setSelectionRange(pos,pos)};}
+function panelEconomico(){const el=document.getElementById("lista"),h=HOY(),todos=datos.filter(t=>t.estado==="Terminado"&&t.servicio!=="Horario bloqueado"),cobrados=todos.filter(t=>t.cobradoFecha),sum=a=>a.reduce((n,t)=>n+Number(t.importe||0),0);const pref=periodo==="dia"?fechaFiltro:periodo==="mes"?fechaFiltro.slice(0,7):fechaFiltro.slice(0,4);const seleccion=cobrados.filter(t=>t.cobradoFecha.startsWith(pref));const historial=vista==="trabajos";const filas=(historial?todos:seleccion).slice().reverse().filter(t=>[t.nombre,t.servicio,t.equipo].join(" ").toLowerCase().includes(busqueda.toLowerCase())).sort((a,b)=>ordenMovimiento(b).localeCompare(ordenMovimiento(a))||0);el.innerHTML=`<h2>${historial?"Historial de trabajos":"Rendimientos económicos"}</h2><p class="m">Movimientos más recientes primero</p><div class="economiaGrid">${[["Hoy",sum(cobrados.filter(t=>t.cobradoFecha===h))],["Este mes",sum(cobrados.filter(t=>t.cobradoFecha.startsWith(h.slice(0,7))))],["Este año",sum(cobrados.filter(t=>t.cobradoFecha.startsWith(h.slice(0,4))))]].map(([k,n])=>`<div class="t"><span class="m">${k}</span><h2>${pesos(n)}</h2></div>`).join("")}</div>${historial?"":`<button class="btn btn-main" id="externo">+ Registrar cobro externo</button><div class="t"><div class="fila"><label>Período<select id="periodo"><option value="dia">Diario</option><option value="mes">Mensual</option><option value="anio">Anual</option></select></label><label>Fecha de referencia<input id="fechaEco" type="date" value="${esc(fechaFiltro)}"></label></div><h2>${pesos(sum(seleccion))}</h2><p>${seleccion.length} trabajos cobrados</p>${["Efectivo","Transferencia"].map(p=>{const n=sum(seleccion.filter(t=>t.cobradoPago===p));return `<p>${p} · ${pesos(n)}</p><progress max="${sum(seleccion)||1}" value="${n}"></progress>`}).join("")}</div>`}<label>Buscar cliente o servicio<input id="buscarEco" value="${esc(busqueda)}"></label><div id="filasEco">${filas.map(t=>`<article class="t"><span class="est">${t.origen==="Externo"?"COBRO EXTERNO":t.cobradoFecha?"COBRADO":"SIN FECHA DE COBRO"}</span><h3>${esc(t.nombre)} · ${esc(t.servicio)}</h3><p>${esc(t.equipo||"")} · ${esc(t.cobradoFecha||t.fecha)}</p><p>${t.importe!==""?pesos(t.importe):"Sin importe"} · ${esc(t.cobradoPago||t.pago||"")}</p><p>${esc(t.observaciones||"")}</p>${t.costoMateriales!==""&&t.costoMateriales!=null?`<p>Materiales: ${pesos(t.costoMateriales)} · Margen bruto: ${pesos(Number(t.importe)-Number(t.costoMateriales))}</p>`:'<p class="m">Costo de materiales no registrado</p>'}<button class="btn btn-sec" data-fotos="${esc(t.id)}">Fotos</button><button class="btn btn-sec" data-informe="${esc(t.id)}">Informe de servicio</button></article>`).join("")||"<p>No hay trabajos para mostrar.</p>"}</div>`;el.querySelector("#externo")?.addEventListener("click",modalExterno);el.querySelectorAll("[data-informe]").forEach(b=>b.onclick=()=>informe(datos.find(t=>t.id===b.dataset.informe)));const pe=document.getElementById("periodo");if(pe){pe.value=periodo;pe.onchange=()=>{periodo=pe.value;panelEconomico()};document.getElementById("fechaEco").onchange=e=>{if(e.target.value){fechaFiltro=e.target.value;panelEconomico()}}}document.getElementById("buscarEco").oninput=e=>{busqueda=e.target.value;const pos=e.target.selectionStart;panelEconomico();const b=document.getElementById("buscarEco");b.focus();b.setSelectionRange(pos,pos)};}
 let calDia=HOY(),calModo="semana";
 const mover=(f,n)=>{const d=new Date(f+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)};
 function panelCalendario(){const el=document.getElementById('lista'),d=new Date(calDia+'T12:00:00Z'),inicio=calModo==='mes'?calDia.slice(0,7)+'-01':calModo==='semana'?mover(calDia,-((d.getUTCDay()+6)%7)):calDia,n=calModo==='mes'?new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate():calModo==='semana'?7:1;const panel=document.createElement('div');panel.className='t';panel.innerHTML=`<h2>Calendario</h2><div class="fila"><label>Vista<select id="calModo"><option value="dia">Día</option><option value="semana">Semana</option><option value="mes">Mes</option></select></label><label>Fecha<input id="calFecha" type="date" value="${calDia}"></label></div><div style="display:grid;grid-template-columns:repeat(${calModo==='dia'?1:7},minmax(0,1fr));gap:4px">${Array.from({length:n},(_,i)=>{const f=mover(inicio,i),count=datos.filter(t=>t.fecha===f&&t.estado!=="Cancelado").length;return `<button class="btn btn-sec" style="padding:8px 2px;min-width:0;${f===calDia?'outline:2px solid #3985db':''}" data-dia="${f}">${f.slice(8)}<small style="display:block">${count} t.</small></button>`}).join('')}</div><p>Turnos del ${calDia}</p>`;el.prepend(panel);panel.querySelector('#calModo').value=calModo;panel.querySelector('#calModo').onchange=e=>{calModo=e.target.value;lista()};panel.querySelector('#calFecha').onchange=e=>{if(e.target.value){calDia=e.target.value;lista()}};panel.querySelectorAll('[data-dia]').forEach(b=>b.onclick=()=>{calDia=b.dataset.dia;lista()});}
@@ -219,7 +356,7 @@ function lista(){
     +'<div class="acc">'+(bloq?'':'<a class="btn btn-sec btn-chico" href="tel:'+esc(t.telefono)+'">Llamar</a><a class="btn btn-sec btn-chico" target="_blank" rel="noopener" href="https://wa.me/'+wa+'?text='+msg+'">WhatsApp</a>')
     +(t.estado==="Pendiente"?'<button class="btn btn-main btn-chico" data-i="'+esc(t.id)+'" data-e="Confirmado">Confirmar</button>':'')
     +(t.estado==="Confirmado"&&!bloq?'<button class="btn btn-main btn-chico" data-i="'+esc(t.id)+'" data-e="Terminado">Terminado</button>':'')
-    +(t.estado!=="Cancelado"&&t.estado!=="Terminado"?'<button class="btn btn-sec btn-chico" data-i="'+esc(t.id)+'" data-e="Cancelado">'+(bloq?"Quitar bloqueo":"Cancelar")+'</button>':'') +(!bloq&&(t.estado==="Pendiente"||t.estado==="Confirmado")?'<button class="btn btn-sec" data-r="'+esc(t.id)+'">Reprogramar</button>':'')+(t.estado==="Terminado"&&!t.cobradoFecha&&!t.importe?'<button class="btn btn-sec" data-money="'+esc(t.id)+'">Registrar importe</button>':'')+(bloq||t.estado==="Terminado"&&vista!=="seguimiento"?'':'<button class="btn btn-sec" data-seg="'+esc(t.id)+'">Seguimiento</button>')+'</div></div>'}).join(""):'<p class="sub">No hay turnos en esta vista.</p>';
+    +(t.estado!=="Cancelado"&&t.estado!=="Terminado"?'<button class="btn btn-sec btn-chico" data-i="'+esc(t.id)+'" data-e="Cancelado">'+(bloq?"Quitar bloqueo":"Cancelar")+'</button>':'') +(!bloq&&(t.estado==="Pendiente"||t.estado==="Confirmado")?'<button class="btn btn-sec" data-r="'+esc(t.id)+'">Reprogramar</button>':'')+(t.estado==="Terminado"&&!t.cobradoFecha&&!t.importe?'<button class="btn btn-sec" data-money="'+esc(t.id)+'">Registrar importe</button>':'')+(bloq||t.estado==="Terminado"&&vista!=="seguimiento"?'':'<button class="btn btn-sec" data-seg="'+esc(t.id)+'">Seguimiento</button>')+(!bloq?'<button class="btn btn-sec" data-fotos="'+esc(t.id)+'">Fotos</button>':'')+'</div></div>'}).join(""):'<p class="sub">No hay turnos en esta vista.</p>';
   if(vista==="cal")panelCalendario();
   document.querySelectorAll("[data-seg]").forEach(b=>b.onclick=()=>modalSeguimiento(b.dataset.seg));
   document.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>modalTurno(b.dataset.r));
@@ -228,7 +365,8 @@ function lista(){
     const r=await post({accion:"estado",clave,id:b.dataset.i,estado:b.dataset.e});
     if(r.ok){datos.find(t=>t.id===b.dataset.i).estado=b.dataset.e;lista()}else {b.disabled=false;b.textContent="Reintentar";alert("No se pudo actualizar el turno. Reintentá.")}});
 }
-function cerrarLocal(mensaje){
+function cerrarLocal(mensaje,bloqueo=false){
+  clearTimeout(relojBloqueo);if(!bloqueo)sessionStorage.removeItem(llaveLocal);
   quitarAviso?.();quitarAviso=null;
   sesion="";clave="";datos=[];consultas=[];config={dias:[],horarios:[],cierres:[]};
   invCache=null;invPending=null;invFetched=0;
