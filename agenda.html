@@ -173,7 +173,7 @@ function boton(el,texto,fn){
  b.onclick=async()=>{b.disabled=true;try{await fn()}catch{el.closest("dialog").querySelector("[role=status]").textContent="No se pudo completar la operación."}finally{b.disabled=false}};
 }
 async function seguridad(){
- const d=ventana("Mi acceso · 5.2.1"),el=d.querySelector(".contenido"),msg=d.querySelector("p");
+ const d=ventana("Mi acceso · 5.2.2"),el=d.querySelector(".contenido"),msg=d.querySelector("p");
  msg.textContent="Consultando sesiones…";
  const r=await post({accion:"equipos"});
  if(!r.ok){msg.textContent="No se pudieron consultar las sesiones.";return}
@@ -527,7 +527,7 @@ function lista(){
   if(vista==="inventario"){panelInventario();return;}
   if(vista==="config"){panelConfig();return;}
   if(vista==="trabajos"||vista==="rendimientos"){panelEconomico();return;}
-  if(vista==="consultas"){document.getElementById("lista").innerHTML=consultas.map(t=>`<div class="t"><b>${esc(t.nombre)}</b> · ${t.estado==="Respondida"?'<span class="good">✓ Respondida</span>':esc(t.estado)}<p>${esc(t.mensaje)}</p>${t.estado==="Respondida"?'':`<a class="btn btn-sec" target="_blank" rel="noopener" href="${esc(responderConsulta(t))}">Responder por WhatsApp</a> <button class="btn btn-sec" data-c="${esc(t.id)}">Marcar respondida</button>`}</div>`).join("")||"Sin consultas";document.querySelectorAll("[data-c]").forEach(b=>b.onclick=async()=>{b.disabled=true;b.textContent="Guardando…";const r=await post({accion:"consultaEstado",id:b.dataset.c});if(r.ok){consultas.find(t=>t.id===b.dataset.c).estado="Respondida";lista()}else{b.disabled=false;b.textContent="Reintentar"}});return;}
+  if(vista==="consultas"){document.getElementById("lista").innerHTML=consultas.slice().reverse().map(t=>`<div class="t"><b>${esc(t.nombre)}</b> · ${t.estado==="Respondida"?'<span class="good">✓ Respondida</span>':esc(t.estado)}<p>${esc(t.mensaje)}</p>${t.estado==="Respondida"?'':`<a class="btn btn-sec" target="_blank" rel="noopener" href="${esc(responderConsulta(t))}">Responder por WhatsApp</a> <button class="btn btn-sec" data-c="${esc(t.id)}">Marcar respondida</button>`}</div>`).join("")||"Sin consultas";document.querySelectorAll("[data-c]").forEach(b=>b.onclick=async()=>{b.disabled=true;b.textContent="Guardando…";const r=await post({accion:"consultaEstado",id:b.dataset.c});if(r.ok){consultas.find(t=>t.id===b.dataset.c).estado="Respondida";lista()}else{b.disabled=false;b.textContent="Reintentar"}});return;}
   if(vista==="historial"){const grupos=new Map();for(const t of datos.filter(t=>t.servicio!=="Horario bloqueado")){const k=t.telefono?numWa(t.telefono):t.id;if(!grupos.has(k))grupos.set(k,[]);grupos.get(k).push(t)}document.getElementById("lista").innerHTML=[...grupos.values()].map(g=>{g.sort((a,b)=>b.fecha.localeCompare(a.fecha));const t=g[0];return `<details class="t"><summary><b>${esc(t.nombre)}</b> · ${esc(t.telefono)} · ${g.filter(x=>x.estado==='Terminado').length} trabajos realizados</summary><p>${esc(t.direccion)}</p>${g.map(x=>`<p>${esc(fechaVisible(x.fecha))} · ${esc(x.servicio)} · ${esc(x.estado)}</p>`).join('')}</details>`}).join('')||'Sin clientes';return;}
   let l=datos.filter(t=>{
     if(vista==="seguimiento")return t.servicio!=="Horario bloqueado";
