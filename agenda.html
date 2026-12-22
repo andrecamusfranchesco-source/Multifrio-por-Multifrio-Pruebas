@@ -108,24 +108,39 @@ const aleatorio=n=>crypto.getRandomValues(new Uint8Array(n));
 async function llavePRF(id,sal){
  const cred=await navigator.credentials.get({publicKey:{challenge:aleatorio(32),allowCredentials:[{id:new Uint8Array(id),type:"public-key"}],userVerification:"required",extensions:{prf:{eval:{first:new Uint8Array(sal)}}}}});
  const secret=cred.getClientExtensionResults().prf?.results?.first;
- if(!secret)throw Error();
+ if(!secret)throw Error("sinPRF");
  return crypto.subtle.importKey("raw",secret,"AES-GCM",false,["encrypt","decrypt"]);
 }
 function referencia(){return llaveLocal+":id:"+perfilAcceso}
-async function proteger(nueva=false){
+function motivoAcceso(e){
+ const motivos={
+  NotAllowedError:"El celular no autorizó la operación o se agotó el tiempo. Reintentá y confirmá el desbloqueo de pantalla.",
+  AbortError:"Se canceló la verificación. Podés volver a intentarlo.",
+  NotSupportedError:"No hay un proveedor compatible. Revisá las llaves de acceso en el administrador de contraseñas del celular.",
+  SecurityError:"Abrí Gestión directamente en Chrome desde el enlace de PRUEBAS.",
+  InvalidStateError:"Ya existe una llave en este dispositivo. Probá con la llave guardada.",
+  QuotaExceededError:"No hay espacio para guardar el acceso en este navegador."
+ };
+ if(e.message==="sinPRF")return "El proveedor de la llave no ofreció el cifrado PRF. Probá con otro proveedor compatible o entrá con tu clave.";
+ if(e.message==="sinAPI")return "Este navegador no ofrece llaves de acceso. Abrí el enlace en Chrome actualizado.";
+ if(e.message==="vencida")return "La sesión venció. Volvé a ingresar con tu clave.";
+ return motivos[e.name]||"No se completó la verificación ("+e.name+"). Podés entrar con tu clave.";
+}
+async function proteger(nueva=false,pendiente=null){
+ if(!window.isSecureContext||!window.PublicKeyCredential||!navigator.credentials||!crypto.subtle)throw Error("sinAPI");
  const actual=sesion;
  const ref=referencia();
- let id=nueva?null:JSON.parse(localStorage.getItem(ref)||"null");
+ let id=pendiente||(nueva?null:JSON.parse(localStorage.getItem(ref)||"null"));
  if(!id){
- const cred=await navigator.credentials.create({publicKey:{challenge:aleatorio(32),rp:{name:"Multifrío PRUEBAS"},user:{id:aleatorio(32),name:"Gestión · "+perfilAcceso,displayName:"Multifrío Gestión"},pubKeyCredParams:[{type:"public-key",alg:-7},{type:"public-key",alg:-257}],authenticatorSelection:{authenticatorAttachment:"platform",userVerification:"required"},extensions:{prf:{}}}});
- if(!cred.getClientExtensionResults().prf?.enabled)throw Error();
- id=[...new Uint8Array(cred.rawId)];
+ const cred=await navigator.credentials.create({publicKey:{challenge:aleatorio(32),rp:{name:"Multifrío PRUEBAS"},user:{id:aleatorio(32),name:"Gestión · "+perfilAcceso,displayName:"Multifrío Gestión"},pubKeyCredParams:[{type:"public-key",alg:-7},{type:"public-key",alg:-257}],authenticatorSelection:{authenticatorAttachment:"platform",residentKey:"required",requireResidentKey:true,userVerification:"required"},extensions:{prf:{}}}});
+ if(cred.getClientExtensionResults().prf?.enabled===false)throw Error("sinPRF");
+ return [...new Uint8Array(cred.rawId)];
  }
  const sal=[...aleatorio(32)],iv=aleatorio(12);
  const key=await llavePRF(id,sal);
  const data=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,new TextEncoder().encode(actual));
  if(actual!==sesion)return;
- if(!venceAcceso||venceAcceso<=Date.now())throw Error();
+ if(!venceAcceso||venceAcceso<=Date.now())throw Error("vencida");
  localStorage.setItem(ref,JSON.stringify(id));
  localStorage.setItem(llaveLocal,JSON.stringify({id,sal,vence:venceAcceso,iv:[...iv],data:[...new Uint8Array(data)]}));
  sessionStorage.removeItem("multifrioSesion:"+location.pathname);
@@ -144,7 +159,7 @@ function desbloqueo(){
    const plano=await crypto.subtle.decrypt({name:"AES-GCM",iv:new Uint8Array(iv)},key,new Uint8Array(data));
    if(!b.isConnected)return;
    sesion=new TextDecoder().decode(plano);renovarBloqueo();cargar();
-  }catch{b.disabled=false;if(b.isConnected)document.querySelector("#le").textContent="No se pudo desbloquear. Usá tu clave."}
+  }catch(e){b.disabled=false;if(b.isConnected)document.querySelector("#le").textContent=motivoAcceso(e)}
  };
 }
 function ventana(titulo){
@@ -158,7 +173,7 @@ function boton(el,texto,fn){
  b.onclick=async()=>{b.disabled=true;try{await fn()}catch{el.closest("dialog").querySelector("[role=status]").textContent="No se pudo completar la operación."}finally{b.disabled=false}};
 }
 async function seguridad(){
- const d=ventana("Mi acceso"),el=d.querySelector(".contenido"),msg=d.querySelector("p");
+ const d=ventana("Mi acceso · 5.2.1"),el=d.querySelector(".contenido"),msg=d.querySelector("p");
  msg.textContent="Consultando sesiones…";
  const r=await post({accion:"equipos"});
  if(!r.ok){msg.textContent="No se pudieron consultar las sesiones.";return}
@@ -166,14 +181,21 @@ async function seguridad(){
  venceAcceso=r.lista.find(x=>x.id===r.actual)?.fin||0;
  msg.textContent=(r.perfil==="Titular"?"Titular":"Técnico")+" · Sesiones de hasta 6 horas";
  el.innerHTML="<p>En tu celular personal, activá el acceso con huella, rostro o PIN. Podés volver a abrir Gestión hasta que venza la sesión. Se bloquea al recargar o tras 5 minutos sin actividad. Salir borra el acceso rápido.</p>";
- boton(el,protegido()?"Bloquear ahora":"Activar huella, rostro o PIN",async()=>{
-  try{if(protegido())cerrarLocal("Gestión bloqueada.",true);else await proteger()}
-  catch{msg.textContent="No se activó el bloqueo. Se necesita un dispositivo compatible con WebAuthn PRF. Podés seguir usando tu clave."}
- });
+ const pasos=document.createElement("div");el.append(pasos);
+ async function activar(nueva=false,id=null){
+   if(protegido()){cerrarLocal("Gestión bloqueada.",true);return}
+   try{
+     const creada=await proteger(nueva,id);
+     if(!creada||!d.isConnected)return;
+     pasos.replaceChildren();
+     msg.textContent="Llave creada. Tocá Confirmar y verificá tu identidad otra vez para proteger la sesión.";
+     boton(pasos,"Confirmar acceso rápido",()=>activar(false,creada));
+   }catch(e){msg.textContent=motivoAcceso(e)}
+ }
+ boton(pasos,protegido()?"Bloquear ahora":"Activar huella, rostro o PIN",()=>activar());
  if(!protegido()&&localStorage.getItem(referencia())){
-  boton(el,"Crear otra llave",async()=>{
-   if(!confirm("¿Reemplazar la llave que usa Gestión en este dispositivo?"))return;
-   try{await proteger(true)}catch{msg.textContent="No se pudo crear la llave. Podés seguir usando tu clave."}
+  boton(pasos,"Crear otra llave",async()=>{
+   if(confirm("¿Reemplazar la llave que usa Gestión en este dispositivo?"))await activar(true);
   });
  }
  const h=document.createElement("h3");h.textContent="Mis dispositivos";el.append(h);

@@ -1,5 +1,5 @@
 const PREFIX="multifrio-"+encodeURIComponent(self.registration.scope)+"-";
-const CACHE=PREFIX+"v520";
+const CACHE=PREFIX+"v521";
 const ARCHIVOS=["./","index.html","explorador.html","agenda.html","estilos.css","comun.js","datos.js","nieve-light.svg","nieve-dark.svg","icon.svg","icon-192.png","icon-512.png","manifest.webmanifest","agenda.webmanifest","icon-180.png","icon-maskable-512.png"];
 const recursos=new Set(ARCHIVOS.map(x=>new URL(x,self.registration.scope).href));
 self.addEventListener("install",e=>e.waitUntil((async()=>{
