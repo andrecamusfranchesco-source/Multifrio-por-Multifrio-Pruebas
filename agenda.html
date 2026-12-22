@@ -2,7 +2,8 @@
 <html lang="es-AR">
 <head>
 <meta charset="utf-8">
-<title>Agenda | Multifrío</title>
+<title>Multifrío Gestión</title>
+<meta name="apple-mobile-web-app-title" content="Gestión">
 <meta name="robots" content="noindex,nofollow">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#12313F">
@@ -37,7 +38,7 @@ html[data-theme=dark] .f[aria-pressed=true]{color:#06151C}
 <body>
 <div style="background:#f4c95d;color:#241b00;text-align:center;padding:7px;font:600 13px system-ui">ENTORNO DE PRUEBAS · No ingresar datos reales</div>
 <header><div class="wrap">
-  <span class="logo">❄ Agenda Multifrío</span>
+  <span class="logo">❄ Multifrío Gestión</span>
   <nav><a href="#" id="salir" hidden>Salir</a>
     <div class="tema" role="group" aria-label="Tema de la pantalla">
       <button data-t="system" title="Predeterminado del sistema" aria-label="Tema del sistema">◐</button>
@@ -58,6 +59,12 @@ const iso=d=>{d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOS
 const HOY=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"America/Argentina/Buenos_Aires",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
 const fechaVisible=f=>/^\d{4}-\d{2}-\d{2}$/.test(f)&&Number.isFinite(Date.parse(f+"T12:00:00"))?new Date(f+"T12:00:00").toLocaleDateString("es-AR",{weekday:"short",day:"numeric",month:"short",year:"numeric"}):"Fecha no registrada";
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function responderConsulta(t){
+ const nombre=String(t.nombre||"").trim().split(/\s+/)[0];
+ const saludo=nombre?"¡Hola, "+nombre+"!":"¡Hola!";
+ const texto=saludo+" Somos de Multifrío. Gracias por escribirnos. Te respondemos por acá sobre tu consulta:\n\n";
+ return "https://wa.me/"+numWa(t.telefono)+"?text="+encodeURIComponent(texto);
+}
 function numWa(t){let d=String(t).replace(/\D/g,"").replace(/^0/,"");if(d.startsWith("54"))return d;d=d.replace(/^(\d{2,4})15/,"$1");return "549"+d}
 async function post(o){
   const token=sesion;
@@ -76,12 +83,27 @@ async function post(o){
 let relojBloqueo;
 function renovarBloqueo(){
  clearTimeout(relojBloqueo);
- if(sesion&&sessionStorage.getItem(llaveLocal)){
+ if(sesion&&!sessionStorage.getItem("multifrioSesion:"+location.pathname)){
   relojBloqueo=setTimeout(()=>cerrarLocal("Bloqueada por inactividad.",true),300000);
  }
 }
 for(const tipo of ["pointerdown","keydown","input"])document.addEventListener(tipo,renovarBloqueo,{passive:true});
 const llaveLocal="mf5:"+location.pathname;
+let perfilAcceso="",venceAcceso=0;
+function protegido(){
+ try{
+  const item=JSON.parse(localStorage.getItem(llaveLocal));
+  if(item?.vence>Date.now())return item;
+  if(item)localStorage.removeItem(llaveLocal);
+ }catch{}
+ return null;
+}
+function borrarAcceso(){
+ try{localStorage.removeItem(llaveLocal);sessionStorage.removeItem(llaveLocal)}catch{}
+}
+addEventListener("storage",e=>{
+ if(e.key===llaveLocal&&sesion&&!sessionStorage.getItem("multifrioSesion:"+location.pathname))cerrarLocal("Cambió el acceso en otra pestaña.",true);
+});
 const aleatorio=n=>crypto.getRandomValues(new Uint8Array(n));
 async function llavePRF(id,sal){
  const cred=await navigator.credentials.get({publicKey:{challenge:aleatorio(32),allowCredentials:[{id:new Uint8Array(id),type:"public-key"}],userVerification:"required",extensions:{prf:{eval:{first:new Uint8Array(sal)}}}}});
@@ -89,27 +111,35 @@ async function llavePRF(id,sal){
  if(!secret)throw Error();
  return crypto.subtle.importKey("raw",secret,"AES-GCM",false,["encrypt","decrypt"]);
 }
-async function proteger(){
+function referencia(){return llaveLocal+":id:"+perfilAcceso}
+async function proteger(nueva=false){
  const actual=sesion;
- const cred=await navigator.credentials.create({publicKey:{challenge:aleatorio(32),rp:{name:"Multifrío PRUEBAS"},user:{id:aleatorio(32),name:"Agenda "+location.pathname,displayName:"Agenda Multifrío"},pubKeyCredParams:[{type:"public-key",alg:-7},{type:"public-key",alg:-257}],authenticatorSelection:{authenticatorAttachment:"platform",userVerification:"required"},extensions:{prf:{}}}});
+ const ref=referencia();
+ let id=nueva?null:JSON.parse(localStorage.getItem(ref)||"null");
+ if(!id){
+ const cred=await navigator.credentials.create({publicKey:{challenge:aleatorio(32),rp:{name:"Multifrío PRUEBAS"},user:{id:aleatorio(32),name:"Gestión · "+perfilAcceso,displayName:"Multifrío Gestión"},pubKeyCredParams:[{type:"public-key",alg:-7},{type:"public-key",alg:-257}],authenticatorSelection:{authenticatorAttachment:"platform",userVerification:"required"},extensions:{prf:{}}}});
  if(!cred.getClientExtensionResults().prf?.enabled)throw Error();
- const id=[...new Uint8Array(cred.rawId)],sal=[...aleatorio(32)],iv=aleatorio(12);
+ id=[...new Uint8Array(cred.rawId)];
+ }
+ const sal=[...aleatorio(32)],iv=aleatorio(12);
  const key=await llavePRF(id,sal);
  const data=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,new TextEncoder().encode(actual));
  if(actual!==sesion)return;
- sessionStorage.setItem(llaveLocal,JSON.stringify({id,sal,iv:[...iv],data:[...new Uint8Array(data)]}));
+ if(!venceAcceso||venceAcceso<=Date.now())throw Error();
+ localStorage.setItem(ref,JSON.stringify(id));
+ localStorage.setItem(llaveLocal,JSON.stringify({id,sal,vence:venceAcceso,iv:[...iv],data:[...new Uint8Array(data)]}));
  sessionStorage.removeItem("multifrioSesion:"+location.pathname);
- cerrarLocal("Agenda bloqueada.",true);
+ cerrarLocal("Gestión bloqueada.",true);
 }
 function desbloqueo(){
- if(!sessionStorage.getItem(llaveLocal))return;
+ if(!protegido())return;
  const b=document.createElement("button");
- b.type="button";b.className="btn btn-main";b.textContent="Desbloquear con el dispositivo";
+ b.type="button";b.className="btn btn-main";b.textContent="Entrar con huella, rostro o PIN";
  document.querySelector("#lf h2").after(b);
  b.onclick=async()=>{
   b.disabled=true;
   try{
-   const {id,sal,iv,data}=JSON.parse(sessionStorage.getItem(llaveLocal));
+   const {id,sal,iv,data}=protegido();
    const key=await llavePRF(id,sal);
    const plano=await crypto.subtle.decrypt({name:"AES-GCM",iv:new Uint8Array(iv)},key,new Uint8Array(data));
    if(!b.isConnected)return;
@@ -132,12 +162,20 @@ async function seguridad(){
  msg.textContent="Consultando sesiones…";
  const r=await post({accion:"equipos"});
  if(!r.ok){msg.textContent="No se pudieron consultar las sesiones.";return}
+ perfilAcceso=r.perfil;
+ venceAcceso=r.lista.find(x=>x.id===r.actual)?.fin||0;
  msg.textContent=(r.perfil==="Titular"?"Titular":"Técnico")+" · Sesiones de hasta 6 horas";
- el.innerHTML="<p>Protegé esta sesión en esta pestaña con huella, rostro o PIN. Se bloquea al recargar o tras 5 minutos sin actividad. Para terminarla, elegí Salir.</p>";
- boton(el,"Bloquear con el dispositivo",async()=>{
-  try{if(sessionStorage.getItem(llaveLocal))cerrarLocal("Agenda bloqueada.",true);else await proteger()}
+ el.innerHTML="<p>En tu celular personal, activá el acceso con huella, rostro o PIN. Podés volver a abrir Gestión hasta que venza la sesión. Se bloquea al recargar o tras 5 minutos sin actividad. Salir borra el acceso rápido.</p>";
+ boton(el,protegido()?"Bloquear ahora":"Activar huella, rostro o PIN",async()=>{
+  try{if(protegido())cerrarLocal("Gestión bloqueada.",true);else await proteger()}
   catch{msg.textContent="No se activó el bloqueo. Se necesita un dispositivo compatible con WebAuthn PRF. Podés seguir usando tu clave."}
  });
+ if(!protegido()&&localStorage.getItem(referencia())){
+  boton(el,"Crear otra llave",async()=>{
+   if(!confirm("¿Reemplazar la llave que usa Gestión en este dispositivo?"))return;
+   try{await proteger(true)}catch{msg.textContent="No se pudo crear la llave. Podés seguir usando tu clave."}
+  });
+ }
  const h=document.createElement("h3");h.textContent="Mis dispositivos";el.append(h);
  for(const x of r.lista){
   const row=document.createElement("p");
@@ -210,22 +248,22 @@ async function galeria(id){
 app.addEventListener("click",e=>{const b=e.target.closest("[data-fotos]");if(b)galeria(b.dataset.fotos)});
 function login(msg){
   clearInterval(tmr);
-  app.innerHTML='<form class="box" id="lf"><h2>Entrar a la agenda</h2><label for="cl">Clave</label><div class="clave-fila"><input type="password" id="cl" name="password" autocomplete="current-password" required><button type="button" id="mostrarClave" class="clave-toggle" aria-controls="cl" aria-pressed="false">Mostrar</button></div><p class="err" id="le">'+(msg||"")+'</p><button class="btn btn-main">Entrar</button></form>';
+  app.innerHTML='<form class="box" id="lf"><h2>Entrar a Gestión</h2><label for="cl">Clave</label><div class="clave-fila"><input type="password" id="cl" name="password" autocomplete="current-password" required><button type="button" id="mostrarClave" class="clave-toggle" aria-controls="cl" aria-pressed="false">Mostrar</button></div><p class="err" id="le">'+(msg||"")+'</p><button class="btn btn-main">Entrar</button></form>';
   desbloqueo();
   const campo=document.getElementById("cl"),toggle=document.getElementById("mostrarClave");
   toggle.onclick=()=>{const visible=campo.type==="password";campo.type=visible?"text":"password";toggle.textContent=visible?"Ocultar":"Mostrar";toggle.setAttribute("aria-pressed",String(visible));};
   document.getElementById("lf").onsubmit=e=>{e.preventDefault();clave=document.getElementById("cl").value;const b=e.currentTarget.querySelector("button.btn-main");b.disabled=true;b.textContent="Ingresando…";cargar()};
 }
 async function cargar(){
-  if(!CONFIG.apiUrl){app.innerHTML='<div class="box"><h2>Falta conectar la agenda</h2><p>Seguí los pasos del archivo <b>Code.gs</b> y pegá la URL en <b>CONFIG.apiUrl</b> (archivo comun.js).</p></div>';return}
+  if(!CONFIG.apiUrl){app.innerHTML='<div class="box"><h2>Falta conectar Gestión</h2><p>Seguí los pasos del archivo <b>Code.gs</b> y pegá la URL en <b>CONFIG.apiUrl</b> (archivo comun.js).</p></div>';return}
   if(!clave&&!sesion)return login();
-  if(!clave&&sesion)app.innerHTML='<div class="box" role="status">Recuperando sesión…</div>';try{let j;if(clave){const l=await post({accion:"login",clave,equipo:/Android/i.test(navigator.userAgent)?"Android":/iPhone|iPad|Macintosh/i.test(navigator.userAgent)?"Apple":"PC"});clave="";if(l.error==="conexion")throw Error("conexion");if(!l.ok)return login(l.error==="bloqueo_login"?"Demasiados intentos. Esperá 15 minutos.":"Clave incorrecta.");sesion=l.sesion;j=l;try{sessionStorage.removeItem(llaveLocal);sessionStorage.setItem(("multifrioSesion:"+location.pathname),sesion)}catch(e){}}
+  if(!clave&&sesion)app.innerHTML='<div class="box" role="status">Recuperando sesión…</div>';try{let j;if(clave){const l=await post({accion:"login",clave,equipo:/Android/i.test(navigator.userAgent)?"Android":/iPhone|iPad|Macintosh/i.test(navigator.userAgent)?"Apple":"PC"});clave="";if(l.error==="conexion")throw Error("conexion");if(!l.ok)return login(l.error==="bloqueo_login"?"Demasiados intentos. Esperá 15 minutos.":"Clave incorrecta.");sesion=l.sesion;j=l;try{borrarAcceso();sessionStorage.setItem(("multifrioSesion:"+location.pathname),sesion)}catch(e){}}
     j=j||await post({accion:"lista"});
     if(j.error==="conexion")throw new Error("conexion");
     if(!j.ok)return cerrarLocal("Sesi\u00f3n vencida o clave incorrecta.");
     datos=j.turnos;consultas=j.consultas||[];config=j.config||config;document.getElementById("salir").hidden=false;pintar();
     clearInterval(tmr);tmr=setInterval(()=>{if(!document.hidden&&!["config","inventario","trabajos","rendimientos"].includes(vista)&&!app.contains(document.activeElement)&&!document.querySelector("dialog[open]"))recargar()},60000);
-  }catch(e){app.innerHTML='<div class="box"><p>No se pudo conectar con la agenda. Revisá tu conexión.</p><button class="btn btn-main" onclick="location.reload()">Reintentar</button></div>'}
+  }catch(e){app.innerHTML='<div class="box"><p>No se pudo conectar con Gestión. Revisá tu conexión.</p><button class="btn btn-main" onclick="location.reload()">Reintentar</button></div>'}
 }
 async function recargar(){if(!sesion)return;const token=sesion;try{const j=await post({accion:"lista"});if(token!==sesion)return;if(j.ok){const cambio=JSON.stringify([datos,consultas,config])!==JSON.stringify([j.turnos,j.consultas||[],j.config||config]);datos=j.turnos;consultas=j.consultas||[];config=j.config||config;if(cambio){if(vista!=="inventario")lista()}}}catch(e){}}
 
@@ -339,7 +377,7 @@ function lista(){
   if(vista==="inventario"){panelInventario();return;}
   if(vista==="config"){panelConfig();return;}
   if(vista==="trabajos"||vista==="rendimientos"){panelEconomico();return;}
-  if(vista==="consultas"){document.getElementById("lista").innerHTML=consultas.map(t=>`<div class="t"><b>${esc(t.nombre)}</b> · ${t.estado==="Respondida"?'<span class="good">✓ Respondida</span>':esc(t.estado)}<p>${esc(t.mensaje)}</p>${t.estado==="Respondida"?'':`<a class="btn btn-sec" target="_blank" rel="noopener" href="https://wa.me/${numWa(t.telefono)}">Responder por WhatsApp</a> <button class="btn btn-sec" data-c="${esc(t.id)}">Marcar respondida</button>`}</div>`).join("")||"Sin consultas";document.querySelectorAll("[data-c]").forEach(b=>b.onclick=async()=>{b.disabled=true;b.textContent="Guardando…";const r=await post({accion:"consultaEstado",id:b.dataset.c});if(r.ok){consultas.find(t=>t.id===b.dataset.c).estado="Respondida";lista()}else{b.disabled=false;b.textContent="Reintentar"}});return;}
+  if(vista==="consultas"){document.getElementById("lista").innerHTML=consultas.map(t=>`<div class="t"><b>${esc(t.nombre)}</b> · ${t.estado==="Respondida"?'<span class="good">✓ Respondida</span>':esc(t.estado)}<p>${esc(t.mensaje)}</p>${t.estado==="Respondida"?'':`<a class="btn btn-sec" target="_blank" rel="noopener" href="${esc(responderConsulta(t))}">Responder por WhatsApp</a> <button class="btn btn-sec" data-c="${esc(t.id)}">Marcar respondida</button>`}</div>`).join("")||"Sin consultas";document.querySelectorAll("[data-c]").forEach(b=>b.onclick=async()=>{b.disabled=true;b.textContent="Guardando…";const r=await post({accion:"consultaEstado",id:b.dataset.c});if(r.ok){consultas.find(t=>t.id===b.dataset.c).estado="Respondida";lista()}else{b.disabled=false;b.textContent="Reintentar"}});return;}
   if(vista==="historial"){const grupos=new Map();for(const t of datos.filter(t=>t.servicio!=="Horario bloqueado")){const k=t.telefono?numWa(t.telefono):t.id;if(!grupos.has(k))grupos.set(k,[]);grupos.get(k).push(t)}document.getElementById("lista").innerHTML=[...grupos.values()].map(g=>{g.sort((a,b)=>b.fecha.localeCompare(a.fecha));const t=g[0];return `<details class="t"><summary><b>${esc(t.nombre)}</b> · ${esc(t.telefono)} · ${g.filter(x=>x.estado==='Terminado').length} trabajos realizados</summary><p>${esc(t.direccion)}</p>${g.map(x=>`<p>${esc(fechaVisible(x.fecha))} · ${esc(x.servicio)} · ${esc(x.estado)}</p>`).join('')}</details>`}).join('')||'Sin clientes';return;}
   let l=datos.filter(t=>{
     if(vista==="seguimiento")return t.servicio!=="Horario bloqueado";
@@ -366,7 +404,7 @@ function lista(){
     if(r.ok){datos.find(t=>t.id===b.dataset.i).estado=b.dataset.e;lista()}else {b.disabled=false;b.textContent="Reintentar";alert("No se pudo actualizar el turno. Reintentá.")}});
 }
 function cerrarLocal(mensaje,bloqueo=false){
-  clearTimeout(relojBloqueo);if(!bloqueo)sessionStorage.removeItem(llaveLocal);
+  clearTimeout(relojBloqueo);if(!bloqueo)borrarAcceso();
   quitarAviso?.();quitarAviso=null;
   sesion="";clave="";datos=[];consultas=[];config={dias:[],horarios:[],cierres:[]};
   invCache=null;invPending=null;invFetched=0;

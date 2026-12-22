@@ -1,7 +1,7 @@
 {
-  "name": "Multifrío Agenda",
-  "short_name": "Agenda",
-  "description": "Reservá turnos y pedí presupuestos de aires, heladeras, lavarropas y más.",
+  "name": "Multifrío Gestión",
+  "short_name": "Gestión",
+  "description": "Gestión privada de turnos, consultas, trabajos e inventario de Multifrío.",
   "start_url": "./agenda.html",
   "scope": "./",
   "display": "standalone",
