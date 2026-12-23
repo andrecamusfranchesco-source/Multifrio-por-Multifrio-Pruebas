@@ -35,3 +35,14 @@ const CONFIG={
   aplicar(get());
   if("serviceWorker" in navigator)addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})});
 })();
+
+function bloquesVisita(h,n,horarios){
+ const i=horarios.indexOf(h);
+ if(n===1)return [h];
+ if(n===2&&(i===0||i===2))return horarios.slice(i,i+2);
+ if(n===4&&i===0)return horarios.slice();
+ return [];
+}
+function cargaVisita(cantidad,servicio){
+ return cantidad>=3||(cantidad>=2&&/instala/i.test(servicio))?4:2;
+}

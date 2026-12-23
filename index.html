@@ -148,9 +148,10 @@ html[data-theme=dark] .opc label:has(input:checked){color:#06151C}
       <div id="datosTecnicos" hidden style="padding:16px;border:1px solid currentColor;border-radius:12px;margin:12px 0"><strong>Detalles del equipo</strong><p style="font-size:.9em;margin:6px 0 12px">Opcionales. Completá solo lo que conozcas.</p><div id="camposTecnicos" class="fila"></div></div><label><span id="preguntaEquipo">¿Qué le pasa al equipo?</span><textarea id="problema" maxlength="350" placeholder="Ej: la heladera no enfría y hace ruido"></textarea></label>
       <div class="fila">
         <label>Día preferido<input type="date" id="fecha" required></label>
-        <label>Barrio y dirección<input id="direccion" placeholder="Calle, número, barrio" autocomplete="street-address" required></label>
+        <label>Dirección<input id="direccion" maxlength="160" placeholder="Calle y número" autocomplete="street-address" required></label>
       </div>
-      <fieldset><legend>Horario</legend><div class="opc" id="horas"></div></fieldset>
+      <div class="fila"><label>Localidad<input id="localidad" autocomplete="address-level2" value="Rosario" maxlength="80" required></label><label>Cantidad de equipos<input id="cantidadEquipos" type="number" inputmode="numeric" min="1" max="99" value="1" required></label></div>
+      <fieldset><legend>Franja de llegada</legend><p id="margen">La visita queda pendiente de confirmación. El horario indica cuándo llegamos, no cuándo termina el trabajo.</p><div class="opc" id="horas"></div></fieldset>
       <fieldset><legend>Forma de pago</legend>
         <div class="opc pagos">
           <label><input type="radio" name="pago" value="Efectivo" checked>💵 Efectivo</label>
@@ -184,7 +185,7 @@ html[data-theme=dark] .opc label:has(input:checked){color:#06151C}
 </div></footer>
 <a class="wa" id="wa" href="#" target="_blank" rel="noopener">WhatsApp</a>
 
-<script src="comun.js" defer></script>
+<script src="comun.js?v=530" defer></script>
 <script defer>
 addEventListener("DOMContentLoaded",()=>{
 const $=id=>document.getElementById(id),C=CONFIG;
@@ -218,11 +219,34 @@ function detallesReserva(){return [...$("camposTecnicos").querySelectorAll("[dat
 $("servicio").addEventListener("change",actualizarPregunta);actualizarPregunta();
 document.querySelectorAll("[data-plan]").forEach(a=>a.addEventListener("click",()=>{$("servicio").value=a.dataset.plan;actualizarPregunta()}));
 
+function duracionPublica(){
+ const servicio=$("servicio").value==="Otro trabajo"?$("otroServicio").value:$("servicio").value;
+ return cargaVisita(Number($("cantidadEquipos").value),servicio);
+}
+let disponibilidadDia=null;
+function aplicarCapacidad(){
+ const n=duracionPublica(),j=disponibilidadDia;
+ $("margen").textContent="La franja indica la llegada, no la finalización. "+(n===4?"Por la cantidad de equipos reservamos el día completo y coordinamos si hacen falta más visitas.":"Reservamos el resto de la mañana o tarde para el trabajo y el traslado.")+" Confirmamos por WhatsApp.";
+ if(!j||j.dia!==fecha.value)return;
+ const ins=[...horas.querySelectorAll("input")],prev=ins.find(i=>i.checked)?.value||j.anterior;
+ for(const i of ins){
+   const tramo=bloquesVisita(i.value,n,C.horarios);
+   i.disabled=tramo.length!==n||tramo.some(h=>j.ocupados.includes(h)||(j.horarios&&!j.horarios.includes(h)));
+   if(i.disabled)i.checked=false;
+ }
+ const libre=ins.find(i=>!i.disabled&&i.value===prev)||ins.find(i=>!i.disabled);
+ if(libre)libre.checked=true;
+ disponible=!!libre;
+ $("err").textContent=libre?"":"No queda tiempo suficiente ese día. Elegí otra fecha.";
+}
+for(const id of ["servicio","cantidadEquipos","otroServicio"])$(id).addEventListener("input",aplicarCapacidad);
+document.querySelectorAll("[data-plan]").forEach(a=>a.addEventListener("click",aplicarCapacidad));
+aplicarCapacidad();
 let controladorHorarios=null;
 let ultimaConsulta=0,ultimoDia="",consultaEnCurso=false;
 async function ocupados(){
   const dia=fecha.value;if(dia===ultimoDia&&(consultaEnCurso||Date.now()-ultimaConsulta<1000))return;controladorHorarios?.abort();controladorHorarios=null;ultimoDia=dia;consultaEnCurso=false;ultimaConsulta=Date.now();const turno=++consulta, ins=[...horas.querySelectorAll("input")];
-  const anterior=ins.find(i=>i.checked)?.value;disponible=false;ins.forEach(i=>{i.disabled=true;i.checked=false});
+  disponibilidadDia=null;const anterior=ins.find(i=>i.checked)?.value;disponible=false;ins.forEach(i=>{i.disabled=true;i.checked=false});
   if(!dia){$("err").textContent="";return;}
   if(dia<fecha.min||dia>fecha.max){$("err").textContent="Elegí un día habilitado.";return}
   $("err").textContent="Consultando horarios…";consultaEnCurso=true;
@@ -231,9 +255,7 @@ async function ocupados(){
   try{const j=C.apiUrl?await (await fetch(C.apiUrl+"?action=libres&fecha="+encodeURIComponent(dia)+"&_="+Date.now(),{cache:"no-store",signal:control.signal})).json():{ok:true,ocupados:[]};
     if(turno!==consulta)return;
     if(!j.ok||!Array.isArray(j.ocupados))throw new Error();
-    ins.forEach(i=>i.disabled=j.ocupados.includes(i.value)||(Array.isArray(j.horarios)&&!j.horarios.includes(i.value)));
-    const libre=ins.find(i=>!i.disabled&&i.value===anterior)||ins.find(i=>!i.disabled);if(libre)libre.checked=true;
-    disponible=!!libre;$("err").textContent=libre?"":"No quedan horarios libres.";
+    disponibilidadDia={...j,dia,anterior};aplicarCapacidad();
   }catch(e){if(turno===consulta)$("err").textContent="No pudimos consultar horarios. Cambiá la fecha o reintentá."}finally{clearTimeout(espera);if(turno===consulta){consultaEnCurso=false;controladorHorarios=null}}
 }
 ocupados();
@@ -241,6 +263,7 @@ fecha.addEventListener("change",ocupados);window.addEventListener("focus",()=>{i
 
 $("form").addEventListener("submit",async ev=>{
   ev.preventDefault();const v=id=>id==="servicio"&&$(id).value==="Otro trabajo"?$("otroServicio").value.trim():$(id).value.trim(),err=$("err");
+  if(!v("localidad")||!$("cantidadEquipos").checkValidity()){err.textContent="Revisá la localidad y la cantidad de equipos.";return}
   if(!v("servicio")||!v("fecha")||!v("direccion")||!v("nombre")||!v("tel")){err.textContent="Completá servicio, día, dirección, nombre y teléfono para enviar el pedido.";return}
   const d=new Date(v("fecha")+"T12:00:00");
   
@@ -253,12 +276,12 @@ $("form").addEventListener("submit",async ev=>{
   const fechaTxt=d.toLocaleDateString("es-AR",{weekday:"long",day:"numeric",month:"long"});
   const detalles=detallesReserva();
   const msg=["Hola, quiero reservar un turno.","Servicio: "+v("servicio"),v("equipo")&&"Equipo: "+v("equipo"),v("problema")&&"Detalles: "+v("problema"),detalles,
-    "Día: "+fechaTxt,"Horario: "+hora,"Dirección: "+v("direccion"),"Forma de pago: "+pago,"Nombre: "+v("nombre"),"Teléfono: "+v("tel")].filter(Boolean).join("\n");
+    "Día: "+fechaTxt,"Horario: "+hora,"Dirección: "+v("direccion")+", "+v("localidad"),"Equipos: "+v("cantidadEquipos"),"Forma de pago: "+pago,"Nombre: "+v("nombre"),"Teléfono: "+v("tel")].filter(Boolean).join("\n");
   const wa="https://wa.me/"+C.whatsapp+"?text="+encodeURIComponent(msg);
   if(!C.apiUrl){window.open(wa,"_blank");return}
   const b=$("enviar");b.disabled=true;b.textContent="Enviando…";
   try{
-    const r=await fetch(C.apiUrl,{method:"POST",body:JSON.stringify({accion:"crear",fecha:v("fecha"),horario:hora,servicio:v("servicio"),equipo:v("equipo"),problema:[v("problema"),detalles].filter(Boolean).join(" · "),direccion:v("direccion"),nombre:v("nombre"),telefono:v("tel"),pago})});
+    const r=await fetch(C.apiUrl,{method:"POST",body:JSON.stringify({accion:"crear",localidad:v("localidad"),cantidadEquipos:Number(v("cantidadEquipos")),fecha:v("fecha"),horario:hora,servicio:v("servicio"),equipo:v("equipo"),problema:[v("problema"),detalles].filter(Boolean).join(" · "),direccion:v("direccion"),nombre:v("nombre"),telefono:v("tel"),pago})});
     const j=await r.json();
     if(!j.ok){ultimaConsulta=0;await ocupados();err.textContent=j.error==="ocupado"?"Ese horario se acaba de ocupar. Elegí otro.":j.error==="limite"?"Ya tenés varias solicitudes pendientes. Contactanos por WhatsApp.":"No pudimos registrar el turno. Probá de nuevo o escribinos por WhatsApp.";return}
     $("form").hidden=true;const ok=$("ok");ok.hidden=false;
