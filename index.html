@@ -185,7 +185,7 @@ html[data-theme=dark] .opc label:has(input:checked){color:#06151C}
 </div></footer>
 <a class="wa" id="wa" href="#" target="_blank" rel="noopener">WhatsApp</a>
 
-<script src="comun.js?v=530" defer></script>
+<script src="comun.js?v=531" defer></script>
 <script defer>
 addEventListener("DOMContentLoaded",()=>{
 const $=id=>document.getElementById(id),C=CONFIG;
@@ -226,7 +226,7 @@ function duracionPublica(){
 let disponibilidadDia=null;
 function aplicarCapacidad(){
  const n=duracionPublica(),j=disponibilidadDia;
- $("margen").textContent="La franja indica la llegada, no la finalización. "+(n===4?"Por la cantidad de equipos reservamos el día completo y coordinamos si hacen falta más visitas.":"Reservamos el resto de la mañana o tarde para el trabajo y el traslado.")+" Confirmamos por WhatsApp.";
+ $("margen").textContent="La franja indica la llegada, no la finalización. "+(n===1?"Elegí cualquier horario disponible.":n===4?"Por la cantidad de equipos reservamos el día completo y coordinamos si hacen falta más visitas.":"Reservamos el resto de la mañana o tarde para el trabajo y el traslado.")+" Confirmamos por WhatsApp.";
  if(!j||j.dia!==fecha.value)return;
  const ins=[...horas.querySelectorAll("input")],prev=ins.find(i=>i.checked)?.value||j.anterior;
  for(const i of ins){
@@ -279,11 +279,11 @@ $("form").addEventListener("submit",async ev=>{
     "Día: "+fechaTxt,"Horario: "+hora,"Dirección: "+v("direccion")+", "+v("localidad"),"Equipos: "+v("cantidadEquipos"),"Forma de pago: "+pago,"Nombre: "+v("nombre"),"Teléfono: "+v("tel")].filter(Boolean).join("\n");
   const wa="https://wa.me/"+C.whatsapp+"?text="+encodeURIComponent(msg);
   if(!C.apiUrl){window.open(wa,"_blank");return}
-  const b=$("enviar");b.disabled=true;b.textContent="Enviando…";
+  const b=$("enviar");if(b.disabled)return;b.disabled=true;b.textContent="Registrando turno…";err.textContent="Estamos verificando tu horario. No hace falta volver a enviar.";
   try{
     const r=await fetch(C.apiUrl,{method:"POST",body:JSON.stringify({accion:"crear",localidad:v("localidad"),cantidadEquipos:Number(v("cantidadEquipos")),fecha:v("fecha"),horario:hora,servicio:v("servicio"),equipo:v("equipo"),problema:[v("problema"),detalles].filter(Boolean).join(" · "),direccion:v("direccion"),nombre:v("nombre"),telefono:v("tel"),pago})});
     const j=await r.json();
-    if(!j.ok){ultimaConsulta=0;await ocupados();err.textContent=j.error==="ocupado"?"Ese horario se acaba de ocupar. Elegí otro.":j.error==="limite"?"Ya tenés varias solicitudes pendientes. Contactanos por WhatsApp.":"No pudimos registrar el turno. Probá de nuevo o escribinos por WhatsApp.";return}
+    if(!j.ok){ultimaConsulta=0;ocupados();err.textContent=j.error==="ocupado"?"Ese horario se acaba de ocupar. Elegí otro.":j.error==="limite"?"Ya tenés varias solicitudes pendientes. Contactanos por WhatsApp.":"No pudimos registrar el turno. Probá de nuevo o escribinos por WhatsApp.";return}
     $("form").hidden=true;const ok=$("ok");ok.hidden=false;
     ok.innerHTML='<h3>✔ Turno solicitado</h3><p style="margin:8px 0 16px">'+fechaTxt+', de '+hora+'. Te confirmamos por WhatsApp.</p><a class="btn btn-main" target="_blank" rel="noopener" href="'+wa+'">Contactar por WhatsApp (opcional)</a>';
     if(j.codigo){const p=document.createElement("p");p.textContent="Guardá tu código privado de seguimiento: "+j.codigo;p.style.overflowWrap="anywhere";ok.append(p);const a=document.createElement("a");a.className="btn btn-sec";a.href="#seguimiento="+encodeURIComponent(j.codigo);a.textContent="Consultar seguimiento";ok.append(a);}
@@ -324,7 +324,7 @@ function abrirSeguimientoEnlace(){
 }
 window.addEventListener("hashchange",abrirSeguimientoEnlace);
 abrirSeguimientoEnlace();
-$("consultaForm").onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector("button"),m=$("consultaMsg");b.disabled=true;try{const j=await fetch(C.apiUrl,{method:"POST",body:JSON.stringify({accion:"consulta",...Object.fromEntries(new FormData(f))})}).then(r=>r.json());m.textContent=j.ok?"Consulta registrada. Te contactaremos.":j.error==="limite"?"Alcanzaste el límite de 10 consultas por número de teléfono en 24 horas. Intentá más tarde o contactanos por WhatsApp.":"No se pudo registrar. Reintentá o contactanos por WhatsApp.";if(j.ok)f.reset()}catch(e){m.textContent="Sin conexión. Reintentá."}finally{b.disabled=false}};
+$("consultaForm").onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector("button"),m=$("consultaMsg");if(b.disabled)return;const texto=b.textContent;b.disabled=true;b.textContent="Enviando…";m.textContent="Registrando tu consulta…";try{const j=await fetch(C.apiUrl,{method:"POST",body:JSON.stringify({accion:"consulta",...Object.fromEntries(new FormData(f))})}).then(r=>r.json());m.textContent=j.ok?"Consulta registrada. Te contactaremos.":j.error==="limite"?"Alcanzaste el límite de 10 consultas por número de teléfono en 24 horas. Intentá más tarde o contactanos por WhatsApp.":"No se pudo registrar. Reintentá o contactanos por WhatsApp.";if(j.ok)f.reset()}catch(e){m.textContent="Sin conexión. Reintentá."}finally{b.disabled=false;b.textContent=texto}};
 let pr;const bi=$("instalar");
 addEventListener("beforeinstallprompt",e=>{e.preventDefault();pr=e;bi.style.display="inline-block"});
 bi.addEventListener("click",async()=>{if(!pr)return;pr.prompt();await pr.userChoice;pr=null;bi.style.display="none"});

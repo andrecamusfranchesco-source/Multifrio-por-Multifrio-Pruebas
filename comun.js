@@ -44,5 +44,5 @@ function bloquesVisita(h,n,horarios){
  return [];
 }
 function cargaVisita(cantidad,servicio){
- return cantidad>=3||(cantidad>=2&&/instala/i.test(servicio))?4:2;
+ return cantidad===1?1:cantidad>=3||(cantidad>=2&&/instala/i.test(servicio))?4:2;
 }

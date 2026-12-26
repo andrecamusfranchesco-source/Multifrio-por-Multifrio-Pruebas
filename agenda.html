@@ -47,7 +47,7 @@ html[data-theme=dark] .f[aria-pressed=true]{color:#06151C}
     </div></nav>
 </div></header>
 <main class="wrap" id="app"></main>
-<script src="comun.js?v=530" defer></script>
+<script src="comun.js?v=531" defer></script>
 <script defer>
 addEventListener("DOMContentLoaded",()=>{
 const app=document.getElementById("app");let config={dias:[1,2,3,4,5,6],horarios:[],cierres:[]};let clave="",sesion="",datos=[],consultas=[],vista=location.hash==="#planes"?"planes":location.hash==="#consultas"?"consultas":(sessionStorage.getItem("mfVista:"+location.pathname)||"pend"),tmr;
@@ -185,7 +185,7 @@ function boton(el,texto,fn){
  b.onclick=async()=>{b.disabled=true;try{await fn()}catch{el.closest("dialog").querySelector("[role=status]").textContent="No se pudo completar la operación."}finally{b.disabled=false}};
 }
 async function seguridad(){
- const d=ventana("Mi acceso · 5.3"),el=d.querySelector(".contenido"),msg=d.querySelector("p");
+ const d=ventana("Mi acceso · 5.3.1"),el=d.querySelector(".contenido"),msg=d.querySelector("p");
  msg.textContent="Consultando sesiones…";
  const r=await post({accion:"equipos"});
  if(!r.ok){msg.textContent="No se pudieron consultar las sesiones.";return}
@@ -307,11 +307,35 @@ async function cargar(inicial){
     clearInterval(tmr);tmr=setInterval(()=>{if(!document.hidden&&!["config","planes","ruta","inventario","trabajos","rendimientos"].includes(vista)&&!app.contains(document.activeElement)&&!document.querySelector("dialog[open]"))recargar()},60000);
   }catch(e){app.innerHTML='<div class="box"><p>No se pudo conectar con Gestión. Revisá tu conexión.</p><button class="btn btn-main" onclick="location.reload()">Reintentar</button></div>'}
 }
-async function recargar(){if(!sesion)return;const token=sesion;try{const j=await post({accion:"lista"});if(token!==sesion)return;if(j.ok){const cambio=JSON.stringify([datos,consultas,config])!==JSON.stringify([j.turnos,j.consultas||[],j.config||config]);datos=j.turnos;consultas=j.consultas||[];config=j.config||config;if(cambio){if(vista!=="inventario")lista()}}}catch(e){}}
+let cambiosGestion=0;
+const pendientesGestion=new Map();
+async function estadoRapido(accion,id,estado){
+ const esConsulta=accion==="consultaEstado",key=accion+":"+id,token=sesion;
+ if(pendientesGestion.has(key))return;
+ const buscar=()=>(esConsulta?consultas:datos).find(t=>t.id===id);
+ const t=buscar();if(!t)return;
+ const anterior=t.estado;
+ pendientesGestion.set(key,token);cambiosGestion++;
+ t.estado=estado;
+ lista();
+ const r=await post({accion,id,estado});
+ if(pendientesGestion.get(key)!==token)return;
+ pendientesGestion.delete(key);cambiosGestion++;
+ if(token!==sesion)return;
+ if(!r.ok&&buscar())buscar().estado=anterior;
+ const aviso=document.getElementById("syncGestion");
+ if(aviso)aviso.textContent=pendientesGestion.size?"Guardando cambios…":r.ok?"✓ Guardado":"No se pudo confirmar el cambio.";
+ if(!r.ok){
+  lista();
+  alert("No se confirmó el cambio. Revisá la conexión y volvé a intentarlo.");
+  recargar();
+ }else document.querySelectorAll("[data-i],[data-c],[data-r]").forEach(b=>{if((b.dataset.i||b.dataset.c||b.dataset.r)===id)b.disabled=false});
+}
+async function recargar(){if(!sesion||pendientesGestion.size)return;const version=cambiosGestion,token=sesion;try{const j=await post({accion:"lista"});if(token!==sesion||version!==cambiosGestion)return;if(j.ok){const cambio=JSON.stringify([datos,consultas,config])!==JSON.stringify([j.turnos,j.consultas||[],j.config||config]);datos=j.turnos;consultas=j.consultas||[];config=j.config||config;if(cambio){if(vista!=="inventario")lista()}}}catch(e){}}
 
 async function accion(o){const r=await post({...o,clave});if(r.ok)await recargar();else alert("No se pudo guardar: "+r.error)}
 function pintar(){
-  app.innerHTML='<button id="miAcceso" class="btn btn-sec">Mi acceso</button><details><summary>Avisos en este dispositivo</summary><button type="button" id="testPush" class="btn btn-sec">Probar notificaciones</button><p id="pushStatus" role="status" hidden></p></details><button class="btn btn-main" id="manual">+ Nuevo turno</button><p id="resumen" class="t"></p><div class="bar" id="bar"></div><div id="lista"></div><details style="margin-top:24px"><summary>Bloquear un horario</summary><form id="bf" class="box" style="margin-top:10px"><div class="fila"><label>Día<input type="date" id="bd" required></label><label>Franja<select id="bh"></select></label></div><p class="err" id="be"></p><button class="btn btn-sec">Bloquear</button></form></details>';
+  app.innerHTML='<button id="miAcceso" class="btn btn-sec">Mi acceso</button><details><summary>Avisos en este dispositivo</summary><button type="button" id="testPush" class="btn btn-sec">Probar notificaciones</button><p id="pushStatus" role="status" hidden></p></details><button class="btn btn-main" id="manual">+ Nuevo turno</button><p id="resumen" class="t"></p><div class="bar" id="bar"></div><div id="syncGestion" role="status" style="position:sticky;top:60px;background:var(--card);z-index:2"></div><div id="lista"></div><details style="margin-top:24px"><summary>Bloquear un horario</summary><form id="bf" class="box" style="margin-top:10px"><div class="fila"><label>Día<input type="date" id="bd" required></label><label>Franja<select id="bh"></select></label></div><p class="err" id="be"></p><button class="btn btn-sec">Bloquear</button></form></details>';
   document.getElementById("bh").innerHTML=CONFIG.horarios.map(h=>"<option>"+h+"</option>").join("");
   document.getElementById("bf").onsubmit=async e=>{e.preventDefault();const b=e.currentTarget.querySelector("button");b.disabled=true;b.textContent="Bloqueando…";const r=await post({accion:"bloquear",clave,fecha:document.getElementById("bd").value,horario:document.getElementById("bh").value});
     if(!b.isConnected)return;document.getElementById("be").className=r.ok?"err good":"err";document.getElementById("be").textContent=r.ok?"✓ Horario bloqueado correctamente.":(r.error==="ocupado"?"Ya hay un turno en ese horario.":"No se pudo bloquear.");b.disabled=false;b.textContent="Bloquear";if(r.ok)recargar()};
@@ -433,7 +457,39 @@ function horas(){
  msg.textContent=f.elements.horario.length?'':'No hay horarios disponibles.'}f.elements.bloques.onchange=horas;f.elements.fecha.onchange=horas;horas();d.querySelector('[data-cerrar]').onclick=()=>d.close();d.onclose=()=>d.remove();f.onsubmit=async e=>{e.preventDefault();const btn=f.querySelector('button:not([type])');btn.disabled=true;const r=await post({accion:t?'reprogramar':'crearManual',id,...datosFormulario(f)});if(r.ok){calDia=f.elements.fecha.value;d.close();await recargar()}else{msg.className="err";msg.textContent='No se pudo guardar: '+r.error;btn.disabled=false}};d.showModal();}
 const etapasSeg=["Visita en proceso","Equipo recibido en taller","Diagnóstico realizado","Presupuesto pendiente de aprobación","Presupuesto aprobado","Reparación en proceso","Equipo listo para entregar"];
 function modalSeguimiento(id){const t=datos.find(x=>x.id===id);if(!t)return;const d=document.createElement("dialog");d.className="cobroDialog";d.innerHTML=`<form><h2>Seguimiento del servicio</h2><p>${esc(t.nombre)} · ${esc(t.servicio)}</p><p>Estado de reserva: ${esc(t.estado)}</p>${t.estado==="Confirmado"?'<label>Etapa del trabajo<select name="etapa"><option value="">Mantener etapa actual</option>'+etapasSeg.map(x=>'<option '+(x===t.seguimientoEtapa?'selected':'')+'>'+esc(x)+'</option>').join('')+'</select></label>':''}<p style="overflow-wrap:anywhere" id="codigoSeg">${esc(t.seguimientoCodigo||"Todavía no tiene código")}</p><p role="status" id="segMsg"></p><button class="btn btn-main">Guardar / generar código</button> <a class="btn btn-sec" id="segWa" target="_blank" rel="noopener" hidden>Enviar enlace de seguimiento por WhatsApp</a> <button type="button" class="btn btn-sec" id="segCerrar">Cerrar</button></form>`;document.body.append(d);const wa=d.querySelector('#segWa'),mostrar=c=>{d.querySelector('#codigoSeg').textContent=c;wa.hidden=false;wa.href='https://wa.me/'+numWa(t.telefono)+'?text='+encodeURIComponent('Hola, podés consultar tu servicio en '+new URL('index.html#seguimiento='+encodeURIComponent(c),location.href).href+' (el código se completa automáticamente). No compartas este enlace.')};if(t.seguimientoCodigo)mostrar(t.seguimientoCodigo);d.querySelector('#segCerrar').onclick=()=>d.close();d.onclose=()=>d.remove();d.querySelector('form').onsubmit=async e=>{e.preventDefault();const b=e.currentTarget.querySelector('button'),m=d.querySelector('#segMsg');b.disabled=true;const r=await post({accion:'seguimientoEditar',id,etapa:e.currentTarget.elements.etapa?.value||''});if(r.ok){mostrar(r.codigo);m.textContent='Guardado.';await recargar()}else m.textContent='No se pudo guardar: '+r.error;b.disabled=false};d.showModal();}
-async function panelInventario(){const el=document.getElementById("lista");if(!invCache)el.textContent="Cargando inventario…";const r=await cargarInv();if(vista!=="inventario"||!el.isConnected)return;if(!r.ok){el.textContent="No se pudo cargar: "+r.error;return;}el.innerHTML=`<h2>Inventario</h2><button class="btn btn-sec" id="refreshInv">Actualizar inventario</button><p class="m">${r.items.length} artículos · ${r.items.filter(x=>x.stock<=x.minimo).length} con stock bajo</p><form class="t" id="altaInv"><h3>Nuevo artículo</h3><label>Nombre<input name="nombre" required maxlength="100"></label><label>Unidad<select name="unidad"><option>unidad</option><option>metro</option><option>kg</option><option value="g">gramos (g)</option><option>litro</option></select></label><div class="fila"><label>Stock inicial<input name="cantidad" type="number" min="0" step="0.001" value="0" required></label><label>Stock mínimo<input name="minimo" type="number" min="0" step="0.001" value="0" required></label></div><label><span id="costoLabel">Costo por unidad (ARS)</span><input name="costo" type="text" inputmode="decimal" data-moneyfmt required></label><button class="btn btn-main">Agregar artículo</button><p role="status"></p></form><label>Buscar material<input id="buscarInv"></label><div id="articulosInv"></div><h3>Últimos movimientos</h3>${r.mov.map(m=>`<article class="t"><b>${esc(m.tipo)} · ${esc(m.nombre)}</b><p>${m.cantidad} · ${pesos(m.costo)} por ${esc(unidadCosto(r.items.find(x=>x.id===m.id)?.unidad))}</p><p>${esc(String(m.fecha).slice(0,10))} · ${esc(m.ref||"")}</p></article>`).join("")||"Sin movimientos"}`;el.querySelector("#refreshInv").onclick=()=>{invCache=null;panelInventario()};const f=el.querySelector("#altaInv");f.unidad.onchange=()=>f.querySelector("#costoLabel").textContent="Costo por "+unidadCosto(f.unidad.value)+" (ARS)";f.onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(f));for(const k of ["cantidad","minimo","costo"])d[k]=k==="costo"?leerMonto(d[k]):Number(d[k]);await guardarInv(f,{accion:"materialAlta",...d});};function pintarItems(){const q=el.querySelector("#buscarInv").value.toLowerCase();el.querySelector("#articulosInv").innerHTML=r.items.filter(x=>x.nombre.toLowerCase().includes(q)).map(x=>`<article class="t"><h3>${esc(x.nombre)}</h3><p>${x.stock} ${esc(x.unidad)} · mínimo ${x.minimo}</p><p class="${x.stock<=0?"stockZero":x.stock<=x.minimo?"stockLow":"stockOk"}">${x.stock<=0?"⛔ Sin stock":x.stock<=x.minimo?"⚠ Stock bajo":"Stock disponible"} · ${pesos(x.costo)} por ${esc(unidadCosto(x.unidad))}</p><button class="btn btn-sec" data-inv="${esc(x.id)}">Registrar entrada / salida</button> <button class="btn btn-sec stockZero" data-borrar="${esc(x.id)}">Eliminar</button></article>`).join("")||"Sin artículos";el.querySelectorAll('[data-borrar]').forEach(b=>b.onclick=async()=>{if(el.dataset.eliminando)return;el.dataset.eliminando='1';const id=b.dataset.borrar,card=b.closest('article'),status=document.createElement('p');status.setAttribute('role','status');status.textContent='Eliminando artículo…';card.before(status);card.hidden=true;b.disabled=true;el.querySelectorAll('button').forEach(btn=>btn.disabled=true);let z;try{z=await post({accion:'materialEliminar',id})}catch(e){z={ok:false,error:'conexión'}}finally{delete el.dataset.eliminando}if(z.ok){invCache=z;if(vista==='inventario'&&el.isConnected)panelInventario()}else{if(vista==='inventario'&&el.isConnected){card.hidden=false;el.querySelectorAll('button').forEach(btn=>btn.disabled=false);status.textContent='No se pudo confirmar la eliminación: '+(z.error||'error')+'. Actualizá el inventario antes de reintentar.';}invCache=null;}});el.querySelectorAll("[data-inv]").forEach(b=>b.onclick=()=>modalInv(r.items.find(x=>x.id===b.dataset.inv)));}el.querySelector("#buscarInv").oninput=pintarItems;pintarItems();}
+function prepararAlta(f){
+ const unidad=f.elements.unidad,cantidad=f.elements.cantidad,costo=f.elements.costo;
+ const box=f.querySelector("[data-gas]"),modo=f.querySelector("[data-envase]"),num=f.querySelector("[data-num]"),peso=f.querySelector("[data-peso]"),salida=f.querySelector("output");
+ function calcular(){
+  const gas=modo.checked;
+  box.hidden=!gas;num.disabled=peso.disabled=!gas;
+  cantidad.readOnly=gas;
+  for(const op of unidad.options)op.disabled=gas&&!["kg","g"].includes(op.value);
+  if(gas&&!["kg","g"].includes(unidad.value))unidad.value="kg";
+  const u=unidad.value;
+  f.querySelector("#costoLabel").textContent="Costo por "+unidadCosto(u)+" (ARS)";
+  f.querySelector("[data-stock]").textContent="Stock inicial ("+u+")";
+  f.querySelector("[data-min]").textContent="Stock mínimo ("+u+")";
+  salida.textContent="";
+  if(!gas)return;
+  const total=Math.round(Number(num.value)*Number(peso.value)*1000)/1000;
+  cantidad.value=u==="g"?Math.round(total*1000):total;
+  const precio=leerMonto(costo.value);
+  salida.textContent=num.value+" × "+peso.value+" kg = "+cantidad.value+" "+u+(costo.value&&Number.isFinite(precio)?" · Costo total: "+pesos(Number(cantidad.value)*precio):"");
+ }
+ modo.onchange=()=>{if(!modo.checked)cantidad.value="0";calcular()};
+ let previa=unidad.value;
+ unidad.onchange=()=>{
+  if(modo.checked&&previa!==unidad.value){
+   costo.value="";
+   f.elements.minimo.value=Number(f.elements.minimo.value)*(unidad.value==="g"?1000:0.001);
+  }
+  calcular();previa=unidad.value;
+ };
+ f.addEventListener("input",e=>{if(e.target!==unidad&&e.target!==modo)queueMicrotask(calcular)});
+ calcular();
+}
+async function panelInventario(){const el=document.getElementById("lista");if(!invCache)el.textContent="Cargando inventario…";const r=await cargarInv();if(vista!=="inventario"||!el.isConnected)return;if(!r.ok){el.textContent="No se pudo cargar: "+r.error;return;}el.innerHTML=`<h2>Inventario</h2><button class="btn btn-sec" id="refreshInv">Actualizar inventario</button><p class="m">${r.items.length} artículos · ${r.items.filter(x=>x.stock<=x.minimo).length} con stock bajo</p><form class="t" id="altaInv"><h3>Nuevo artículo</h3><label>Nombre<input name="nombre" required maxlength="100"></label><label class="switchline"><input type="checkbox" data-envase> Cargar garrafas o envases</label><div data-gas hidden><label>Cantidad de garrafas<input type="number" min="1" max="10000" step="1" value="1" data-num required></label><label>Contenido de cada garrafa (kg)<input type="number" min="0.001" max="1000" step="0.001" data-peso placeholder="Ej.: 13,6" required></label></div><label>Unidad de stock y costo<select name="unidad"><option>unidad</option><option>metro</option><option>kg</option><option value="g">gramos (g)</option><option>litro</option></select></label><div class="fila"><label><span data-stock>Stock inicial</span><input name="cantidad" type="number" min="0" step="0.001" value="0" required></label><label><span data-min>Stock mínimo</span><input name="minimo" type="number" min="0" step="0.001" value="0" required></label></div><label><span id="costoLabel">Costo por unidad (ARS)</span><input name="costo" type="text" inputmode="decimal" data-moneyfmt required></label><output aria-live="polite" style="display:block"></output><button class="btn btn-main">Agregar artículo</button><p role="status"></p></form><label>Buscar material<input id="buscarInv"></label><div id="articulosInv"></div><h3>Últimos movimientos</h3>${r.mov.map(m=>`<article class="t"><b>${esc(m.tipo)} · ${esc(m.nombre)}</b><p>${m.cantidad} · ${pesos(m.costo)} por ${esc(unidadCosto(r.items.find(x=>x.id===m.id)?.unidad))}</p><p>${esc(String(m.fecha).slice(0,10))} · ${esc(m.ref||"")}</p></article>`).join("")||"Sin movimientos"}`;el.querySelector("#refreshInv").onclick=()=>{invCache=null;panelInventario()};const f=el.querySelector("#altaInv");prepararAlta(f);f.onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(f));for(const k of ["cantidad","minimo","costo"])d[k]=k==="costo"?leerMonto(d[k]):Number(d[k]);await guardarInv(f,{accion:"materialAlta",...d});};function pintarItems(){const q=el.querySelector("#buscarInv").value.toLowerCase();el.querySelector("#articulosInv").innerHTML=r.items.filter(x=>x.nombre.toLowerCase().includes(q)).map(x=>`<article class="t"><h3>${esc(x.nombre)}</h3><p>${x.stock} ${esc(x.unidad)} · mínimo ${x.minimo}</p><p class="${x.stock<=0?"stockZero":x.stock<=x.minimo?"stockLow":"stockOk"}">${x.stock<=0?"⛔ Sin stock":x.stock<=x.minimo?"⚠ Stock bajo":"Stock disponible"} · ${pesos(x.costo)} por ${esc(unidadCosto(x.unidad))}</p><button class="btn btn-sec" data-inv="${esc(x.id)}">Registrar entrada / salida</button> <button class="btn btn-sec stockZero" data-borrar="${esc(x.id)}">Eliminar</button></article>`).join("")||"Sin artículos";el.querySelectorAll('[data-borrar]').forEach(b=>b.onclick=async()=>{if(el.dataset.eliminando)return;el.dataset.eliminando='1';const id=b.dataset.borrar,card=b.closest('article'),status=document.createElement('p');status.setAttribute('role','status');status.textContent='Eliminando artículo…';card.before(status);card.hidden=true;b.disabled=true;el.querySelectorAll('button').forEach(btn=>btn.disabled=true);let z;try{z=await post({accion:'materialEliminar',id})}catch(e){z={ok:false,error:'conexión'}}finally{delete el.dataset.eliminando}if(z.ok){invCache=z;if(vista==='inventario'&&el.isConnected)panelInventario()}else{if(vista==='inventario'&&el.isConnected){card.hidden=false;el.querySelectorAll('button').forEach(btn=>btn.disabled=false);status.textContent='No se pudo confirmar la eliminación: '+(z.error||'error')+'. Actualizá el inventario antes de reintentar.';}invCache=null;}});el.querySelectorAll("[data-inv]").forEach(b=>b.onclick=()=>modalInv(r.items.find(x=>x.id===b.dataset.inv)));}el.querySelector("#buscarInv").oninput=pintarItems;pintarItems();}
 async function guardarInv(f,d,dialog){const b=f.querySelector("button:not([type])"),m=f.querySelector("[role=status]");b.disabled=true;const r=await post(d);if(r.ok){if(dialog)dialog.close();invCache=r.items?r:null;panelInventario();}else{m.textContent="No se pudo guardar: "+r.error;b.disabled=false;}}
 function modalInv(x){const d=document.createElement("dialog");d.className="cobroDialog";d.innerHTML=`<form><h2>${esc(x.nombre)}</h2><label>Movimiento<select name="tipo"><option>Entrada</option><option>Salida</option></select></label><label>Cantidad<input name="cantidad" type="number" min="0.001" step="0.001" required></label><label>Costo por ${esc(unidadCosto(x.unidad))} de entrada<input name="costo" type="text" inputmode="decimal" data-moneyfmt required value="${x.costo.toLocaleString("es-AR",{maximumFractionDigits:2})}"></label><label>Referencia / motivo<input name="ref" maxlength="200"></label><p role="status"></p><button type="button" class="btn btn-sec">Cancelar</button><button class="btn btn-main">Guardar</button></form>`;document.body.append(d);const f=d.querySelector("form");f.querySelector("[type=button]").onclick=()=>d.close();d.onclose=()=>d.remove();f.onsubmit=e=>{e.preventDefault();const a=Object.fromEntries(new FormData(f));guardarInv(f,{accion:"materialMovimiento",id:x.id,...a,cantidad:Number(a.cantidad),costo:leerMonto(a.costo)},d);};d.showModal();}
 let diaRuta="",filtroPlan="";
@@ -574,6 +630,7 @@ async function panelPlan(){
 }
 
 function lista(){
+ const sync=document.getElementById("syncGestion");if(sync)sync.textContent=pendientesGestion.size?"Guardando cambios…":"";
   const h=HOY(),vs=[["planes","Recordatorios"],["ruta","Recorridos"],["seguimiento","Seguimiento"],["config","Horarios"],["hoy","Hoy"],["prox","Próximos"],["pend","Pendientes"],["todos","Todos"],["consultas","Consultas"],["historial","Clientes"],["trabajos","Historial de trabajos"],["rendimientos","Rendimientos"],["inventario","Inventario"]];
   document.getElementById("bar").innerHTML=vs.map(v=>'<button class="f" data-v="'+v[0]+'" aria-pressed="'+(v[0]===vista)+'">'+v[1]+'</button>').join("");
   document.querySelectorAll(".f").forEach(b=>b.onclick=()=>{vista=b.dataset.v;try{sessionStorage.setItem("mfVista:"+location.pathname,vista)}catch(e){}lista()});
@@ -583,7 +640,7 @@ function lista(){
   if(vista==="inventario"){panelInventario();return;}
   if(vista==="config"){panelConfig();return;}
   if(vista==="trabajos"||vista==="rendimientos"){panelEconomico();return;}
-  if(vista==="consultas"){document.getElementById("lista").innerHTML=consultas.slice().reverse().map(t=>`<div class="t"><b>${esc(t.nombre)}</b> · ${t.estado==="Respondida"?'<span class="good">✓ Respondida</span>':esc(t.estado)}<p>${esc(t.mensaje)}</p>${t.estado==="Respondida"?'':`<a class="btn btn-sec" target="_blank" rel="noopener" href="${esc(responderConsulta(t))}">Responder por WhatsApp</a> <button class="btn btn-sec" data-c="${esc(t.id)}">Marcar respondida</button>`}</div>`).join("")||"Sin consultas";document.querySelectorAll("[data-c]").forEach(b=>b.onclick=async()=>{b.disabled=true;b.textContent="Guardando…";const r=await post({accion:"consultaEstado",id:b.dataset.c});if(r.ok){consultas.find(t=>t.id===b.dataset.c).estado="Respondida";lista()}else{b.disabled=false;b.textContent="Reintentar"}});return;}
+  if(vista==="consultas"){document.getElementById("lista").innerHTML=consultas.slice().reverse().map(t=>`<div class="t"><b>${esc(t.nombre)}</b> · ${t.estado==="Respondida"?'<span class="good">✓ Respondida</span>':esc(t.estado)}<p>${esc(t.mensaje)}</p>${t.estado==="Respondida"?'':`<a class="btn btn-sec" target="_blank" rel="noopener" href="${esc(responderConsulta(t))}">Responder por WhatsApp</a> <button class="btn btn-sec" data-c="${esc(t.id)}">Marcar respondida</button>`}</div>`).join("")||"Sin consultas";document.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>estadoRapido("consultaEstado",b.dataset.c,"Respondida"));return;}
   if(vista==="historial"){const grupos=new Map();for(const t of datos.filter(t=>t.servicio!=="Horario bloqueado")){const k=t.telefono?numWa(t.telefono):t.id;if(!grupos.has(k))grupos.set(k,[]);grupos.get(k).push(t)}document.getElementById("lista").innerHTML=[...grupos.values()].map(g=>{g.sort((a,b)=>b.fecha.localeCompare(a.fecha));const t=g[0];return `<details class="t"><summary><b>${esc(t.nombre)}</b> · ${esc(t.telefono)} · ${g.filter(x=>x.estado==='Terminado').length} trabajos realizados</summary><p>${esc(t.direccion)}</p>${g.map(x=>`<p>${esc(fechaVisible(x.fecha))} · ${esc(x.servicio)} · ${esc(x.estado)}</p>`).join('')}</details>`}).join('')||'Sin clientes';return;}
   let l=datos.filter(t=>{
     if(vista==="seguimiento")return t.servicio!=="Horario bloqueado";
@@ -605,15 +662,17 @@ function lista(){
   document.querySelectorAll("[data-seg]").forEach(b=>b.onclick=()=>modalSeguimiento(b.dataset.seg));
   document.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>modalTurno(b.dataset.r));
   document.querySelectorAll("[data-money]").forEach(b=>b.onclick=()=>modalCobro(b.dataset.money));
-  document.querySelectorAll("[data-i]").forEach(b=>b.onclick=async()=>{if(b.dataset.e==="Terminado")return modalCobro(b.dataset.i);b.disabled=true;b.textContent="Guardando…";
-    const r=await post({accion:"estado",clave,id:b.dataset.i,estado:b.dataset.e});
-    if(r.ok){datos.find(t=>t.id===b.dataset.i).estado=b.dataset.e;lista()}else {b.disabled=false;b.textContent="Reintentar";alert("No se pudo actualizar el turno. Reintentá.")}});
+  document.querySelectorAll("[data-i],[data-r]").forEach(b=>{
+    const id=b.dataset.i||b.dataset.r;
+    if(pendientesGestion.has("estado:"+id))b.disabled=true;
+    if(b.dataset.i)b.onclick=()=>b.dataset.e==="Terminado"?modalCobro(id):estadoRapido("estado",id,b.dataset.e);
+  });
 }
 function cerrarLocal(mensaje,bloqueo=false){
   filtroPlan="";diaRuta="";
   clearTimeout(relojBloqueo);if(!bloqueo&&!protegido()?.dispositivo)borrarAcceso();
   quitarAviso?.();quitarAviso=null;
-  sesion="";clave="";datos=[];consultas=[];config={dias:[],horarios:[],cierres:[]};
+  pendientesGestion.clear();cambiosGestion++;sesion="";clave="";datos=[];consultas=[];config={dias:[],horarios:[],cierres:[]};
   invCache=null;invPending=null;invFetched=0;
   try{sessionStorage.removeItem("multifrioSesion:"+location.pathname)}catch(_){}
   document.querySelectorAll("dialog").forEach(d=>{d.close();d.remove()});
