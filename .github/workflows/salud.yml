@@ -1,0 +1,50 @@
+name: Salud de Multifrio PRUEBAS
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions: {}
+concurrency: salud-pruebas
+jobs:
+  comprobar:
+    if: github.repository == 'andrecamusfranchesco-source/Multifrio-por-Multifrio-Pruebas'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Web, permisos, horarios y respaldo
+        run: |
+          node <<'NODE'
+          const crypto = require('node:crypto');
+          const base='https://andrecamusfranchesco-source.github.io/Multifrio-por-Multifrio-Pruebas/';
+          const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+          async function check(label,url,valid,body){
+            for(let i=0;i<2;i++){
+              let reason='sin respuesta';
+              try{
+                const r=await fetch(url,{signal:AbortSignal.timeout(25000),cache:'no-store',
+                  ...(body?{method:'POST',body}: {})});
+                reason=[401,403].includes(r.status)?'revisar autorizacion de Google':'HTTP '+r.status;
+                if(r.ok){
+                  const text=await r.text();
+                  reason=new URL(r.url).hostname==='accounts.google.com'?'Google pide autorizacion':'respuesta inesperada';
+                  if(valid(text)){console.log('OK '+label);return text}
+                }
+              }catch{}
+              if(i===0)await wait(8000);
+              else {console.error('::error::'+label+' - '+reason);process.exitCode=1}
+            }
+          }
+          (async()=>{
+            const match=s=>s.match(/https:\/\/script\.google\.com\/macros\/s\/([\w-]+)\/exec/);
+            const js=await check('Conexion de PRUEBAS',base+'comun.js',s=>match(s)&&crypto.createHash('sha256').update(match(s)[1]).digest('hex')==='d1a561ad1648f048a140d3b30bf42183332687ca3664130cb6f6dd1267878d27');
+            await Promise.all([check('Pagina publica',base,s=>s.includes('id="consultaForm"')),
+              check('Gestion',base+'agenda.html',s=>s.includes('id="app"')&&s.includes('noindex'))]);
+            if(!js)return;
+            const api=match(js)[0],day=new Date(Date.now()+86400000).toISOString().slice(0,10);
+            await check('Horarios',api+'?action=libres&fecha='+day,s=>{const j=JSON.parse(s);return j.ok===true&&Array.isArray(j.horarios)&&Array.isArray(j.ocupados)});
+            await check('Control de acceso',api,s=>{const j=JSON.parse(s);return j.ok===false&&j.error==='clave'&&!j.turnos&&!j.consultas},'{"accion":"lista"}');
+            await check('Respaldo reciente y legible',api+'?action=salud',s=>JSON.parse(s).ok===true);
+          })().catch(()=>{process.exitCode=1});
+          NODE

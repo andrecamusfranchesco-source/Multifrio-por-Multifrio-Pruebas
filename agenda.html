@@ -706,6 +706,11 @@ document.getElementById("salir").onclick=async e=>{
   const r=await aviso;
   if(!r.ok&&formulario.isConnected)formulario.querySelector("#le").textContent="Cierre local realizado. No se pudo confirmar el cierre en el servidor.";
 };
+window.addEventListener("online",()=>{
+ if(!sesion||document.hidden||document.querySelector("dialog[open]")||pendientesGestion.size)return;
+ if(app.querySelector("#reintentar")){cargar();return}
+ if(["hoy","prox","pend","todos","consultas"].includes(vista)&&!app.querySelector("input:focus,textarea:focus,select:focus"))recargar();
+});
 cargar();
 });
 </script>

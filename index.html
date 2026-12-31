@@ -258,6 +258,7 @@ async function ocupados(){
     disponibilidadDia={...j,dia,anterior};aplicarCapacidad();
   }catch(e){if(turno===consulta)$("err").textContent="No pudimos consultar horarios. Cambiá la fecha o reintentá."}finally{clearTimeout(espera);if(turno===consulta){consultaEnCurso=false;controladorHorarios=null}}
 }
+window.addEventListener("online",()=>{if(fecha.value&&!consultaEnCurso&&!$("form").querySelector("button:disabled")){ultimaConsulta=0;ocupados()}});
 ocupados();
 fecha.addEventListener("change",ocupados);window.addEventListener("focus",()=>{if(fecha.value)ocupados()});document.addEventListener("visibilitychange",()=>{if(!document.hidden&&fecha.value)ocupados()});setInterval(()=>{if(!document.hidden&&fecha.value&&!$("form").querySelector("button:disabled"))ocupados()},30000);
 

@@ -36,6 +36,20 @@ const CONFIG={
   if("serviceWorker" in navigator)addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})});
 })();
 
+// Nunca almacenar formularios privados ni reenviar escrituras al reconectar.
+(function(){
+ const aviso=document.createElement("div");
+ aviso.setAttribute("role","status");
+ aviso.style.cssText="position:sticky;top:0;z-index:999;background:#ffe4a0;color:#302000;padding:9px;text-align:center";
+ document.body.prepend(aviso);
+ function red(){
+  aviso.hidden=navigator.onLine!==false;
+  aviso.textContent=aviso.hidden?"":"Sin conexi\u00f3n. Los datos pueden estar desactualizados. Antes de repetir un env\u00edo, verific\u00e1 si se guard\u00f3.";
+ }
+ window.addEventListener("online",red);
+ window.addEventListener("offline",red);
+ red();
+})();
 function bloquesVisita(h,n,horarios){
  const i=horarios.indexOf(h);
  if(n===1)return [h];
