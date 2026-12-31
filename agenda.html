@@ -69,15 +69,25 @@ function responderConsulta(t){
  return "https://wa.me/"+numWa(t.telefono)+"?text="+encodeURIComponent(texto);
 }
 function numWa(t){let d=String(t).replace(/\D/g,"").replace(/^0/,"");if(d.startsWith("54"))return d;d=d.replace(/^(\d{2,4})15/,"$1");return "549"+d}
-async function post(o){
+async function post(o,reintento=false){
   const token=sesion;
   let r;
+  const lectura=o.accion==="lista";
+  const control=lectura||o.accion==="login"?new AbortController():null;
+  const limite=control&&setTimeout(()=>control.abort(),20000);
   try{
-    const respuesta=await fetch(CONFIG.apiUrl,{method:"POST",keepalive:o.accion==="salir",
+    const respuesta=await fetch(CONFIG.apiUrl,{signal:control?.signal,method:"POST",keepalive:o.accion==="salir",
       body:JSON.stringify({...o,...(token?{sesion:token}:{})})});
     if(respuesta.status===403)return {ok:false,error:"conexion",status:403};
+    if(!respuesta.ok)throw Error();
     r=await respuesta.json();
+    if(typeof r?.ok!=="boolean")throw Error();
   }catch(_){r={ok:false,error:"conexion"}}
+  finally{clearTimeout(limite)}
+  if(lectura&&!reintento&&token&&r.error==="conexion"&&navigator.onLine!==false){
+    await new Promise(resolve=>setTimeout(resolve,900));
+    if(token===sesion)return post(o,true);
+  }
   if(o.accion==="salir")return r;
   if(token!==sesion)return {ok:false,error:"sesion"};
   if(token&&r.error==="clave"&&o.accion!=="login")cerrarLocal("Sesi\u00f3n vencida.");
