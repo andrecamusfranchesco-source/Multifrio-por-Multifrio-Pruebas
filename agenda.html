@@ -75,6 +75,7 @@ async function post(o){
   try{
     const respuesta=await fetch(CONFIG.apiUrl,{method:"POST",keepalive:o.accion==="salir",
       body:JSON.stringify({...o,...(token?{sesion:token}:{})})});
+    if(respuesta.status===403)return {ok:false,error:"conexion",status:403};
     r=await respuesta.json();
   }catch(_){r={ok:false,error:"conexion"}}
   if(o.accion==="salir")return r;
@@ -302,13 +303,18 @@ function login(msg){
 async function cargar(inicial){
   if(!CONFIG.apiUrl){app.innerHTML='<div class="box"><h2>Falta conectar Gestión</h2><p>Seguí los pasos del archivo <b>Code.gs</b> y pegá la URL en <b>CONFIG.apiUrl</b> (archivo comun.js).</p></div>';return}
   if(!clave&&!sesion)return login();
-  if(!clave&&sesion)app.innerHTML='<div class="box" role="status">Recuperando sesión…</div>';try{let j=inicial;if(clave){const l=await post({accion:"login",clave,equipo:/Android/i.test(navigator.userAgent)?"Android":/iPhone|iPad|Macintosh/i.test(navigator.userAgent)?"Apple":"PC"});clave="";if(l.error==="conexion")throw Error("conexion");if(!l.ok)return login(l.error==="bloqueo_login"?"Demasiados intentos. Esperá 15 minutos.":"Clave incorrecta.");sesion=l.sesion;j=l;try{sessionStorage.setItem(("multifrioSesion:"+location.pathname),sesion)}catch(e){}}
+  if(!clave&&sesion)app.innerHTML='<div class="box" role="status">Recuperando sesión…</div>';try{let j=inicial;if(clave){const l=await post({accion:"login",clave,equipo:/Android/i.test(navigator.userAgent)?"Android":/iPhone|iPad|Macintosh/i.test(navigator.userAgent)?"Apple":"PC"});clave="";if(l.error==="conexion")throw Error(l.status===403?"403":"conexion");if(!l.ok)return login(l.error==="bloqueo_login"?"Demasiados intentos. Esperá 15 minutos.":"Clave incorrecta.");sesion=l.sesion;j=l;try{sessionStorage.setItem(("multifrioSesion:"+location.pathname),sesion)}catch(e){}}
     j=j||await post({accion:"lista"});
-    if(j.error==="conexion")throw new Error("conexion");
+    if(j.error==="conexion")throw Error(j.status===403?"403":"conexion");
     if(!j.ok)return cerrarLocal("Sesi\u00f3n vencida o clave incorrecta.");
     datos=j.turnos;consultas=j.consultas||[];config=j.config||config;document.getElementById("salir").hidden=false;pintar();
     clearInterval(tmr);tmr=setInterval(()=>{if(!document.hidden&&!["config","planes","ruta","inventario","trabajos","rendimientos"].includes(vista)&&!app.contains(document.activeElement)&&!document.querySelector("dialog[open]"))recargar()},60000);
-  }catch(e){app.innerHTML='<div class="box"><p>No se pudo conectar con Gestión. Revisá tu conexión.</p><button class="btn btn-main" onclick="location.reload()">Reintentar</button></div>'}
+  }catch(e){
+    const aviso=e.message==="403"?"Google rechazó el acceso al servicio de Gestión (403). Revisá la autorización de Apps Script.":navigator.onLine===false?"Sin conexión a Internet.":"Gestión no está disponible en este momento. Volvé a intentar en unos minutos.";
+    app.innerHTML='<div class="box"><p role="alert"></p><button class="btn btn-main" id="reintentar">Reintentar</button></div>';
+    app.querySelector("p").textContent=aviso;
+    app.querySelector("#reintentar").onclick=()=>sesion?cargar():login();
+  }
 }
 let cambiosGestion=0;
 const pendientesGestion=new Map();
